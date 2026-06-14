@@ -1,0 +1,233 @@
+import { useState } from "react";
+import { Link, useLocation } from "wouter";
+import { 
+  useListStreams, 
+  useListCoordinates, 
+  useGetDashboardSummary, 
+  useCreateStream, 
+  useDispatchTeam, 
+  useLogout,
+  useDeleteCoordinate,
+  useDeleteStream,
+  getListCoordinatesQueryKey,
+  getGetDashboardSummaryQueryKey,
+  getListStreamsQueryKey,
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { LogOut, MapPin, Undo, ShieldAlert, Plus, Video, Target, Users, Trash2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { Skeleton } from "@/components/ui/skeleton";
+
+export default function Dashboard() {
+  const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  
+  const { data: streams, isLoading: loadingStreams } = useListStreams({ query: { refetchInterval: 5000, queryKey: getListStreamsQueryKey() } });
+  const { data: coordinates, isLoading: loadingCoords } = useListCoordinates({ query: { refetchInterval: 3000, queryKey: getListCoordinatesQueryKey() } });
+  const { data: summary } = useGetDashboardSummary({ query: { refetchInterval: 3000, queryKey: getGetDashboardSummaryQueryKey() } });
+  
+  const createStream = useCreateStream();
+  const deleteStream = useDeleteStream();
+  const dispatchTeam = useDispatchTeam();
+  const logout = useLogout();
+  const deleteCoordinate = useDeleteCoordinate();
+
+  const handleLogout = () => {
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+        setLocation("/");
+      }
+    });
+  };
+
+  const handleAddStream = () => {
+    createStream.mutate(
+      { data: { label: `Drone Feed ${Math.floor(Math.random() * 1000)}` } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: ["/api/streams"] });
+          toast({ title: "Stream initialized" });
+        }
+      }
+    );
+  };
+
+  const handleDeleteStream = (id: number) => {
+    deleteStream.mutate(
+      { id },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: ["/api/streams"] });
+          toast({ title: "Stream terminated" });
+        }
+      }
+    )
+  }
+
+  const handleDispatch = (id: number) => {
+    dispatchTeam.mutate(
+      { id },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListCoordinatesQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          toast({ title: "Team dispatched", description: "Rescue unit en route to coordinates." });
+        }
+      }
+    );
+  };
+
+  const [deletedStack, setDeletedStack] = useState<number[]>([]);
+  
+  const handleDeleteCoord = (id: number) => {
+    deleteCoordinate.mutate({ id }, {
+      onSuccess: () => {
+        setDeletedStack(prev => [...prev, id]);
+        queryClient.invalidateQueries({ queryKey: getListCoordinatesQueryKey() });
+      }
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col">
+      <header className="border-b border-border bg-card px-6 py-4 flex flex-col md:flex-row gap-4 md:items-center justify-between sticky top-0 z-50 shadow-md">
+        <div className="flex items-center gap-4">
+          <ShieldAlert className="w-8 h-8 text-primary" />
+          <h1 className="text-2xl font-bold tracking-tight uppercase text-foreground">Mission Control</h1>
+        </div>
+        <div className="flex flex-wrap gap-4 items-center">
+          {summary && (
+            <div className="flex gap-4 md:gap-6 mr-0 md:mr-8 text-xs md:text-sm font-mono bg-background px-4 py-2 border border-border">
+              <div className="flex items-center gap-2 text-muted-foreground"><Target className="w-4 h-4 text-primary"/> Red: <span className="text-foreground font-bold">{summary.redFlags}</span></div>
+              <div className="flex items-center gap-2 text-muted-foreground"><Target className="w-4 h-4 text-warning"/> Yellow: <span className="text-foreground font-bold">{summary.yellowFlags}</span></div>
+              <div className="flex items-center gap-2 text-muted-foreground"><Users className="w-4 h-4 text-success"/> Dispatched: <span className="text-foreground font-bold">{summary.dispatched}</span></div>
+            </div>
+          )}
+          <Button variant="outline" size="sm" onClick={handleLogout} className="border-border rounded-none uppercase text-xs tracking-wider bg-background/50 hover:bg-destructive hover:text-white hover:border-destructive transition-colors">
+            <LogOut className="w-4 h-4 md:mr-2" /> <span className="hidden md:inline">Disconnect</span>
+          </Button>
+        </div>
+      </header>
+
+      <main className="flex-1 flex flex-col md:flex-row p-4 md:p-6 gap-6 overflow-hidden md:h-[calc(100vh-80px)]">
+        {/* Left Panel: Streams */}
+        <div className="flex-1 flex flex-col bg-card border border-border h-full shadow-lg">
+          <div className="p-4 border-b border-border flex justify-between items-center bg-muted/30">
+            <h2 className="font-bold uppercase tracking-widest text-sm flex items-center gap-2 text-foreground">
+              <Video className="w-4 h-4 text-primary" /> Live Streams
+            </h2>
+            <Button size="sm" variant="secondary" onClick={handleAddStream} className="rounded-none text-xs h-8 bg-background border border-border hover:bg-primary hover:text-white hover:border-primary transition-all" disabled={createStream.isPending}>
+              <Plus className="w-4 h-4 mr-1" /> Add Feed
+            </Button>
+          </div>
+          <div className="flex-1 p-4 overflow-y-auto grid grid-cols-1 lg:grid-cols-2 gap-4 auto-rows-max bg-background/30">
+            {loadingStreams ? (
+              Array(4).fill(0).map((_, i) => <Skeleton key={i} className="aspect-video w-full rounded-none" />)
+            ) : streams?.length === 0 ? (
+              <div className="col-span-full flex flex-col items-center justify-center h-48 text-muted-foreground text-sm uppercase tracking-widest border border-dashed border-border/50 bg-background/50">
+                <Video className="w-8 h-8 mb-2 opacity-20" />
+                No active feeds
+              </div>
+            ) : (
+              streams?.map(stream => (
+                <Card key={stream.id} className="rounded-none border-border bg-background overflow-hidden flex flex-col shadow-sm group">
+                  <div className="aspect-video bg-black relative border-b border-border">
+                    <div className="absolute top-2 left-2 flex items-center gap-2 bg-black/80 px-2 py-1 z-10 border border-white/10 backdrop-blur-md">
+                      <div className="w-2 h-2 rounded-full bg-primary animate-pulse-fast" />
+                      <span className="text-[10px] uppercase font-bold tracking-wider text-white">LIVE</span>
+                    </div>
+                    {/* Placeholder image */}
+                    <div className="absolute inset-0 flex items-center justify-center bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 pointer-events-none mix-blend-overlay"></div>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Video className="w-12 h-12 text-muted-foreground/20 group-hover:text-primary/20 transition-colors" />
+                    </div>
+                  </div>
+                  <div className="p-3 flex justify-between items-center bg-card">
+                    <span className="font-mono text-sm font-semibold">{stream.label}</span>
+                    <div className="flex gap-2">
+                      <Button size="icon" variant="ghost" className="h-7 w-7 rounded-none text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDeleteStream(stream.id)}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                      <Link href={`/monitor/${stream.id}`}>
+                        <Button size="sm" className="rounded-none bg-secondary hover:bg-primary text-foreground hover:text-white border border-border hover:border-primary text-xs h-7 uppercase tracking-wider transition-colors">
+                          Monitor
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                </Card>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Right Panel: Coordinates */}
+        <div className="w-full md:w-[400px] lg:w-[450px] flex flex-col bg-card border border-border h-[500px] md:h-full shadow-lg">
+          <div className="p-4 border-b border-border flex justify-between items-center bg-muted/30">
+            <h2 className="font-bold uppercase tracking-widest text-sm flex items-center gap-2 text-foreground">
+              <MapPin className="w-4 h-4 text-primary" /> Flagged Intel
+            </h2>
+            <Button size="sm" variant="ghost" className="h-8 rounded-none text-xs text-muted-foreground hover:text-foreground border border-transparent hover:border-border" disabled={deletedStack.length === 0}>
+              <Undo className="w-4 h-4 mr-1" /> Undo
+            </Button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-background/30">
+            {loadingCoords ? (
+              Array(5).fill(0).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-none" />)
+            ) : coordinates?.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-48 text-muted-foreground text-sm uppercase tracking-widest border border-dashed border-border/50 bg-background/50">
+                <MapPin className="w-8 h-8 mb-2 opacity-20" />
+                No targets flagged
+              </div>
+            ) : (
+              coordinates?.map(coord => (
+                <div key={coord.id} className="border border-border bg-background p-3 flex flex-col gap-3 group relative overflow-hidden transition-all hover:border-primary/50 hover:shadow-[0_0_10px_rgba(230,57,70,0.1)]">
+                  {coord.dispatched && <div className="absolute inset-0 border-[3px] border-success/50 pointer-events-none" />}
+                  
+                  <div className="flex justify-between items-start">
+                    <div className="flex items-center gap-2">
+                      {coord.priority === 'red' ? (
+                        <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 rounded-none uppercase text-[10px] tracking-wider font-bold">🔴 Critical</Badge>
+                      ) : (
+                        <Badge variant="outline" className="bg-warning/10 text-warning border-warning/30 rounded-none uppercase text-[10px] tracking-wider font-bold">🟡 Warning</Badge>
+                      )}
+                      <span className="text-xs text-muted-foreground font-mono bg-muted/30 px-1.5 py-0.5">{new Date(coord.createdAt).toLocaleTimeString()}</span>
+                    </div>
+                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-none text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDeleteCoord(coord.id)}>
+                      &times;
+                    </Button>
+                  </div>
+                  
+                  <div className="font-mono text-[15px] font-bold tracking-tight text-foreground flex items-center gap-2">
+                    <Target className="w-3 h-3 text-muted-foreground" />
+                    {coord.latitude.toFixed(6)}, {coord.longitude.toFixed(6)}
+                  </div>
+                  
+                  <div className="flex justify-between items-center mt-1 border-t border-border/50 pt-2">
+                    <span className="text-xs text-muted-foreground font-mono truncate max-w-[150px]" title={coord.streamLabel || 'Unknown source'}>
+                      {coord.streamLabel || 'Unknown source'}
+                    </span>
+                    {!coord.dispatched ? (
+                      <Button size="sm" onClick={() => handleDispatch(coord.id)} className="h-7 text-[10px] uppercase tracking-wider rounded-none bg-secondary hover:bg-primary border border-border hover:border-primary text-foreground hover:text-white transition-colors" disabled={dispatchTeam.isPending}>
+                        Dispatch Team
+                      </Button>
+                    ) : (
+                      <Badge variant="outline" className="rounded-none bg-success/10 text-success border-success/30 uppercase text-[10px] tracking-wider font-bold shadow-[0_0_10px_rgba(42,157,143,0.2)]">
+                        En Route
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

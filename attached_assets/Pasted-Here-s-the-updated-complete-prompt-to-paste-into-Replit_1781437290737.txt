@@ -1,0 +1,249 @@
+Here's the updated, complete prompt to paste into Replit:
+
+---
+
+Build a full-stack web application optimized for mobile and desktop use. This is a **Search & Rescue Human Detection Dashboard** — a real-time system for detecting trapped humans via live video streams and managing flagged GPS coordinates for rescue dispatch teams.
+
+---
+
+## TECH STACK
+
+- **Frontend:** React (mobile-first responsive design)
+- **Backend:** Node.js + Express
+- **Real-time video:** WebRTC + WebSockets (Socket.io)
+- **ML Model:** Python Flask microservice using **YOLOv8n** (via `ultralytics` pip package — no custom weights needed, uses pretrained COCO weights, filters detections to "person" class only)
+- **Database:** SQLite (for flagged coordinates, session data)
+- **Auth:** JWT-based authentication
+
+---
+
+## ARCHITECTURE OVERVIEW
+
+Three processes run together:
+
+1. **React frontend** (port 3000)
+2. **Node.js + Express backend** (port 5000) — handles auth, WebSocket signaling, SQLite, coordinate API
+3. **Python Flask microservice** (port 5001) — runs YOLOv8n inference, exposes `/api/detect` endpoint
+
+Include a `start.sh` script that starts all three together, and a `README.md` explaining how to start them individually.
+
+---
+
+## PAGES & FEATURES
+
+---
+
+### 1. LANDING PAGE
+- Clean, minimal dark theme (dark navy `#0a0f1e` background, white text, red `#e63946` accent)
+- App name: **"ThermalEye"**
+- Tagline: *"AI-powered search and rescue — find people faster."*
+- **Login** button top right corner only
+- No other clutter
+
+---
+
+### 2. AUTHENTICATION
+- Login page with email + password fields
+- Hardcoded valid credential: `user@admin.com` / `admin123`
+- **JWT tokens** stored in httpOnly cookies
+- Protect all dashboard routes — redirect to login if unauthenticated
+- Logout button in dashboard header
+- Auth system must be extensible so more users can be added to SQLite later
+
+---
+
+### 3. DASHBOARD (Post-login)
+Split into **two equal halves** side by side (stacks vertically on mobile):
+
+#### LEFT HALF — Live Stream Panel
+- Shows up to **4 live video stream tiles** simultaneously
+- Each tile shows:
+  - Stream source label (e.g., "Camera Feed 1")
+  - Pulsing red live indicator badge
+  - **"Monitor"** button below the tile
+- Include an **"Add Stream"** button that generates a shareable URL — when opened on any phone browser, it starts streaming that phone's front/back camera to the dashboard via WebRTC
+- Placeholder tiles shown for unconnected streams
+- Stream connections must handle disconnection and auto-reconnect gracefully
+
+#### RIGHT HALF — Flagged Coordinates & Dispatch Panel
+- Scrollable list of all flagged GPS coordinates pulled from SQLite
+- Each entry shows:
+  - Latitude & Longitude
+  - Flag type: 🔴 Red (Very Urgent) or 🟡 Yellow (Urgent)
+  - Timestamp
+  - Source stream label
+  - **"Dispatch Team"** button (logs dispatch with timestamp, no external integration needed)
+- **Undo / Redo** buttons at top of panel (in-memory action stack per session)
+- Sorted: Red flags first, then by most recent
+
+---
+
+### 4. MONITOR PAGE
+Opens when user clicks "Monitor" on any stream tile. This is the core detection screen.
+
+#### Video + Detection Overlay
+- Full view of the selected live stream
+- Every 500ms, a frame is captured from the video and sent as a base64-encoded JPEG via POST to the Flask `/api/detect` endpoint
+- Flask runs YOLOv8n, filters to `person` class only, returns:
+```json
+{
+  "detections": [
+    { "bbox": [x, y, w, h], "confidence": 0.94, "label": "person" }
+  ]
+}
+```
+- Frontend draws **bright green bounding boxes** over detected persons on a canvas layered on top of the video
+- Each box shows label: **"Person — 94.3%"** in white text
+- If no person detected, show subtle status text: *"No persons detected"*
+- Top bar: stream name, connection status, live timestamp
+
+#### Flag Coordinate Panel (side or bottom)
+- Latitude and Longitude input fields (manual entry; note that auto GPS from streaming device will be added in a future phase)
+- Two buttons: **🔴 Flag Red (Very Urgent)** and **🟡 Flag Yellow (Urgent)**
+- Confirmation modal before submitting: *"Confirm flagging [LAT, LNG] as RED/YELLOW priority?"* with Confirm / Cancel
+- On confirm: saved to SQLite, instantly appears in Dashboard right panel via WebSocket push
+- **Undo** button to undo last flag from this view
+
+---
+
+### 5. PYTHON FLASK MICROSERVICE
+
+```python
+# app.py — Flask detection microservice
+# Install: pip install flask ultralytics opencv-python pillow
+
+from flask import Flask, request, jsonify
+from ultralytics import YOLO
+import base64, numpy as np
+from PIL import Image
+import io
+
+app = Flask(__name__)
+
+# Load YOLOv8n pretrained on COCO
+# FUTURE PHASE: swap "yolov8n.pt" with your custom thermal model weights
+model = YOLO("yolov8n.pt")
+
+@app.route("/api/detect", methods=["POST"])
+def detect():
+    data = request.json
+    img_data = base64.b64decode(data["image"])
+    image = Image.open(io.BytesIO(img_data)).convert("RGB")
+    frame = np.array(image)
+
+    results = model(frame, verbose=False)[0]
+    detections = []
+
+    for box in results.boxes:
+        cls = int(box.cls[0])
+        label = model.names[cls]
+        if label != "person":
+            continue  # filter to persons only
+        conf = float(box.conf[0])
+        x1, y1, x2, y2 = map(int, box.xyxy[0])
+        detections.append({
+            "bbox": [x1, y1, x2 - x1, y2 - y1],
+            "confidence": round(conf, 4),
+            "label": "person"
+        })
+
+    return jsonify({"detections": detections})
+
+if __name__ == "__main__":
+    app.run(port=5001)
+```
+
+Place this as `flask-service/app.py`. The Node backend proxies frame data to this service. The frontend never calls Flask directly.
+
+---
+
+## DESIGN GUIDELINES
+- **Dark theme throughout**
+  - Background: `#0a0f1e`
+  - Surface/cards: `#111827`
+  - Red accent: `#e63946`
+  - Yellow accent: `#f4a261`
+  - Green (live/active): `#2a9d8f`
+  - Text: white / `#e5e7eb`
+- Font: Inter (Google Fonts)
+- Pulsing red dot animation on live stream indicators
+- Bounding boxes: `#00ff88` (bright green) with white confidence label text
+- Confirmation modals must be clean and centered with backdrop blur
+- Mobile-first — all panels stack vertically below 768px
+- No heavy animations — performance is critical for real-time detection
+
+---
+
+## DATABASE SCHEMA (SQLite)
+
+```sql
+-- Users table
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT DEFAULT 'admin'
+);
+
+-- Flagged coordinates
+CREATE TABLE flagged_coordinates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  priority TEXT CHECK(priority IN ('red', 'yellow')) NOT NULL,
+  stream_label TEXT,
+  dispatched INTEGER DEFAULT 0,
+  dispatched_at TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+-- Dispatch log
+CREATE TABLE dispatch_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  coordinate_id INTEGER REFERENCES flagged_coordinates(id),
+  dispatched_at TEXT DEFAULT (datetime('now'))
+);
+```
+
+---
+
+## ENVIRONMENT VARIABLES
+
+Create `.env.example`:
+```
+PORT=5000
+FLASK_SERVICE_URL=http://localhost:5001
+JWT_SECRET=your_jwt_secret_here
+NODE_ENV=development
+```
+
+---
+
+## FUTURE-PROOFING NOTES (do not build yet, just keep the architecture ready)
+- Stream sources must be pluggable — a Raspberry Pi drone stream (RTSP or WebSocket video) must be addable by simply registering a new stream source
+- The Flask model swap (line 1 change: `YOLO("yolov8n.pt")` → `YOLO("thermal_model.pt")`) must be the only change needed to switch to custom thermal weights
+- GPS coordinates will later be auto-populated from drone telemetry — keep the lat/lng fields in the flag panel editable and pre-fillable via props
+
+---
+
+## DELIVERABLE CHECKLIST
+- [ ] Landing page with Login button
+- [ ] JWT login with `user@admin.com` / `admin123`
+- [ ] Dashboard with split panels (streams left, coordinates right)
+- [ ] WebRTC stream sharing via generated URL (phone camera → dashboard)
+- [ ] Monitor page with live detection overlay (bounding boxes + confidence)
+- [ ] Flask YOLOv8n microservice filtering to person class only
+- [ ] Flag coordinate flow (Red/Yellow → confirm modal → saved to SQLite → appears in dashboard)
+- [ ] Undo/Redo for flagging actions
+- [ ] Dispatch Team button with timestamp logging
+- [ ] Fully dark themed, mobile responsive UI
+- [ ] README with setup instructions for all three services
+- [ ] `.env.example` file
+
+---
+
+Build this as a complete, runnable project. Prioritize in this order: (1) auth + dashboard layout, (2) WebRTC streaming, (3) Flask detection + overlay, (4) flagging system.
+
+---
+
+Once Replit generates this, the only things you'll need to do manually are install the `ultralytics` package in the Flask service (`pip install ultralytics`) and run all three services. Want me to also write you a testing checklist to verify each feature works after Replit builds it?

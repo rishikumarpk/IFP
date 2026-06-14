@@ -1,0 +1,105 @@
+import { Router } from "express";
+import { db, coordinatesTable, dispatchLogTable } from "@workspace/db";
+import { eq, desc, sql } from "drizzle-orm";
+import { requireAuth } from "../lib/auth";
+import { CreateCoordinateBody, DeleteCoordinateParams, DispatchTeamParams } from "@workspace/api-zod";
+
+const router = Router();
+
+function formatCoord(c: typeof coordinatesTable.$inferSelect) {
+  return {
+    id: c.id,
+    latitude: c.latitude,
+    longitude: c.longitude,
+    priority: c.priority,
+    streamLabel: c.streamLabel,
+    dispatched: c.dispatched,
+    dispatchedAt: c.dispatchedAt ? c.dispatchedAt.toISOString() : null,
+    createdAt: c.createdAt.toISOString(),
+  };
+}
+
+router.get("/coordinates", requireAuth, async (req, res): Promise<void> => {
+  const coords = await db
+    .select()
+    .from(coordinatesTable)
+    .orderBy(
+      sql`CASE WHEN ${coordinatesTable.priority} = 'red' THEN 0 ELSE 1 END`,
+      desc(coordinatesTable.createdAt)
+    );
+  res.json(coords.map(formatCoord));
+});
+
+router.post("/coordinates", requireAuth, async (req, res): Promise<void> => {
+  const parsed = CreateCoordinateBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [coord] = await db
+    .insert(coordinatesTable)
+    .values({
+      latitude: parsed.data.latitude,
+      longitude: parsed.data.longitude,
+      priority: parsed.data.priority,
+      streamLabel: parsed.data.streamLabel ?? null,
+    })
+    .returning();
+
+  const formatted = formatCoord(coord);
+
+  // Emit WebSocket event to all connected clients
+  const io = req.app.get("io");
+  if (io) {
+    io.emit("coordinate:new", formatted);
+  }
+
+  res.status(201).json(formatted);
+});
+
+router.delete("/coordinates/:id", requireAuth, async (req, res): Promise<void> => {
+  const params = DeleteCoordinateParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+
+  const [deleted] = await db.delete(coordinatesTable).where(eq(coordinatesTable.id, id)).returning();
+  if (!deleted) {
+    res.status(404).json({ error: "Coordinate not found" });
+    return;
+  }
+  res.sendStatus(204);
+});
+
+router.post("/coordinates/:id/dispatch", requireAuth, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+
+  const [coord] = await db
+    .update(coordinatesTable)
+    .set({ dispatched: true, dispatchedAt: new Date() })
+    .where(eq(coordinatesTable.id, id))
+    .returning();
+
+  if (!coord) {
+    res.status(404).json({ error: "Coordinate not found" });
+    return;
+  }
+
+  await db.insert(dispatchLogTable).values({ coordinateId: id });
+
+  const formatted = formatCoord(coord);
+  const io = req.app.get("io");
+  if (io) {
+    io.emit("coordinate:dispatched", formatted);
+  }
+
+  res.json(formatted);
+});
+
+export default router;
