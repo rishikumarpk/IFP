@@ -65,6 +65,7 @@ export default function Monitor() {
   const [thermalOn, setThermalOn] = useState(true);
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
+  const [gpsStatus, setGpsStatus] = useState<"acquiring" | "locked" | "denied">("acquiring");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingPriority, setPendingPriority] = useState<'red' | 'yellow' | null>(null);
   const [logs, setLogs] = useState<string[]>([
@@ -219,6 +220,26 @@ export default function Monitor() {
     };
   }, []);
 
+  const acquireGps = () => {
+    if (!navigator.geolocation) { setGpsStatus("denied"); return; }
+    setGpsStatus("acquiring");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLat(pos.coords.latitude.toFixed(6));
+        setLng(pos.coords.longitude.toFixed(6));
+        setGpsStatus("locked");
+        addLog(`> GPS locked: [${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}]`);
+      },
+      () => {
+        setGpsStatus("denied");
+        addLog(`> GPS unavailable — enter coordinates manually.`);
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  useEffect(() => { acquireGps(); }, []);
+
   const initiateFlag = (priority: 'red' | 'yellow') => {
     if (!lat || !lng) {
       toast({ variant: "destructive", title: "Missing Coordinates", description: "Lat/Lng required to flag." });
@@ -347,6 +368,15 @@ export default function Monitor() {
               <Target className="w-4 h-4 text-primary" /> Target Acquisition
             </h3>
             <div className="space-y-5">
+              <div className="flex items-center justify-between mb-1">
+                <span className={`text-[10px] font-mono uppercase tracking-widest font-bold flex items-center gap-1.5 ${gpsStatus === "locked" ? "text-success" : gpsStatus === "acquiring" ? "text-warning" : "text-muted-foreground"}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${gpsStatus === "locked" ? "bg-success animate-pulse" : gpsStatus === "acquiring" ? "bg-warning animate-pulse" : "bg-muted-foreground"}`} />
+                  {gpsStatus === "locked" ? "GPS Locked" : gpsStatus === "acquiring" ? "Acquiring..." : "GPS Denied"}
+                </span>
+                <button onClick={acquireGps} className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors border border-border/50 hover:border-border px-2 py-0.5 rounded-none">
+                  Re-acquire
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-[10px] uppercase text-muted-foreground font-mono tracking-widest">Latitude</Label>
