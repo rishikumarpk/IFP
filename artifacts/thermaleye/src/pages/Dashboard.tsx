@@ -41,8 +41,8 @@ export default function Dashboard() {
   const handleLogout = () => {
     logout.mutate(undefined, {
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
-        setLocation("/");
+        queryClient.clear();
+        setLocation("/login");
       }
     });
   };
