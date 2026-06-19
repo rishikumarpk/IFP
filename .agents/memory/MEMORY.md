@@ -1,0 +1,1 @@
+- [Cookie SameSite=None for Replit iframe](cookie-samesite-replit.md) — Replit preview is cross-site; auth cookies must be SameSite=None + Secure=true or all API calls return 401.
