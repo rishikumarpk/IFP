@@ -10,7 +10,7 @@ export default function Landing() {
     <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(230,57,70,0.1)_0%,rgba(10,15,30,1)_70%)] pointer-events-none" />
       
-      <header className="absolute top-0 w-full p-6 flex justify-between items-center z-10">
+      <header className="absolute top-0 w-full p-6 flex justify-between items-center z-50">
         <div className="flex items-center gap-2 text-foreground">
           <Shield className="w-8 h-8 text-primary" />
           <span className="font-bold text-xl tracking-tight">ThermalEye</span>

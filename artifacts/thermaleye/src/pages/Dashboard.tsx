@@ -198,7 +198,7 @@ export default function Dashboard() {
                       )}
                       <span className="text-xs text-muted-foreground font-mono bg-muted/30 px-1.5 py-0.5">{new Date(coord.createdAt).toLocaleTimeString()}</span>
                     </div>
-                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-none text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDeleteCoord(coord.id)}>
+                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0 rounded-none text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDeleteCoord(coord.id)}>
                       &times;
                     </Button>
                   </div>

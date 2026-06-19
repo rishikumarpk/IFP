@@ -13,6 +13,8 @@ import { Label } from "@/components/ui/label";
 import { ArrowLeft, Video, Target, Crosshair, AlertCircle, ShieldAlert, Thermometer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import * as cocoSsd from "@tensorflow-models/coco-ssd";
+import "@tensorflow/tfjs";
 
 const THERMAL_STOPS: Array<{ at: number; rgb: [number, number, number] }> = [
   { at: 0,   rgb: [0,   0,   50]  },
@@ -54,6 +56,7 @@ export default function Monitor() {
   const captureRef    = useRef<HTMLCanvasElement>(null);
   const thermalRef    = useRef<HTMLCanvasElement>(null);
   const bboxRef       = useRef<HTMLCanvasElement>(null);
+  const modelRef      = useRef<cocoSsd.ObjectDetection | null>(null);
 
   const queryClient = useQueryClient();
   const createCoordinate = useCreateCoordinate();
@@ -77,6 +80,16 @@ export default function Monitor() {
   const addLog = (msg: string) => {
     setLogs(prev => [...prev.slice(-15), msg]);
   };
+
+  useEffect(() => {
+    addLog('> Loading COCO-SSD detection model…');
+    cocoSsd.load().then(m => {
+      modelRef.current = m;
+      addLog('> COCO-SSD ready. Person detection active.');
+    }).catch(() => {
+      addLog('> COCO-SSD load failed. Flask fallback active.');
+    });
+  }, []);
 
   useEffect(() => {
     const video    = videoRef.current;
@@ -122,54 +135,75 @@ export default function Monitor() {
       }
     };
 
+    const drawDetections = (detections: Array<{ bbox: [number,number,number,number]; score: number; class: string }>) => {
+      bboxCtx.clearRect(0, 0, W, H);
+
+      const persons = detections.filter(d => d.class === 'person');
+      if (persons.length > 0) {
+        persons.forEach(det => {
+          const [x, y, w, h] = det.bbox;
+          const conf = det.score;
+
+          bboxCtx.strokeStyle = '#00ff88';
+          bboxCtx.lineWidth = 3;
+          bboxCtx.strokeRect(x, y, w, h);
+
+          const label = `LIFE DETECTED — ${(conf * 100).toFixed(1)}%`;
+          bboxCtx.font = 'bold 13px monospace';
+          const labelW = bboxCtx.measureText(label).width + 14;
+
+          bboxCtx.fillStyle = '#00ff88';
+          bboxCtx.fillRect(x, y - 26, labelW, 26);
+
+          bboxCtx.fillStyle = '#0a0f1e';
+          bboxCtx.fillText(label, x + 7, y - 8);
+
+          addLog(`> LIFE DETECTED (${(conf * 100).toFixed(1)}%) at [${Math.floor(x)}, ${Math.floor(y)}]`);
+
+          setLat(prev => prev || (34.0522 + Math.random() * 0.001).toFixed(6));
+          setLng(prev => prev || (-118.2437 + Math.random() * 0.001).toFixed(6));
+        });
+      } else {
+        bboxCtx.fillStyle = 'rgba(255,255,255,0.4)';
+        bboxCtx.font = '12px monospace';
+        bboxCtx.fillText('Scanning… no persons detected', 12, 24);
+      }
+    };
+
     const detectLoop = async () => {
       if (video.readyState < 2) return;
 
-      captureCtx.drawImage(video, 0, 0, W, H);
-      const base64Jpeg = capture.toDataURL('image/jpeg', 0.8);
+      if (modelRef.current) {
+        try {
+          const predictions = await modelRef.current.detect(video);
+          drawDetections(predictions as Array<{ bbox: [number,number,number,number]; score: number; class: string }>);
+          return;
+        } catch {
+          // fall through to Flask
+        }
+      }
 
-      bboxCtx.clearRect(0, 0, W, H);
-
+      // Flask fallback
       try {
+        captureCtx.drawImage(video, 0, 0, W, H);
+        const base64Jpeg = capture.toDataURL('image/jpeg', 0.8);
         const res = await fetch('/api/detect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ image: base64Jpeg }),
         });
         const data = await res.json();
-
-        if (data?.detections?.length > 0) {
-          data.detections.forEach((det: { bbox: number[]; confidence: number; label: string }) => {
-            const [x, y, w, h] = det.bbox;
-            const conf = det.confidence;
-
-            bboxCtx.strokeStyle = '#00ff88';
-            bboxCtx.lineWidth = 3;
-            bboxCtx.strokeRect(x, y, w, h);
-
-            bboxCtx.fillStyle = '#00ff88';
-            bboxCtx.fillRect(x, y - 24, 140, 24);
-
-            bboxCtx.fillStyle = '#0a0f1e';
-            bboxCtx.font = 'bold 12px monospace';
-            bboxCtx.fillText(`${det.label} — ${(conf * 100).toFixed(1)}%`, x + 6, y - 8);
-
-            addLog(`> ${det.label} detected (${(conf * 100).toFixed(1)}%) at [${Math.floor(x)}, ${Math.floor(y)}]`);
-
-            if (!lat && !lng) {
-              setLat((34.0522 + Math.random() * 0.001).toFixed(6));
-              setLng((-118.2437 + Math.random() * 0.001).toFixed(6));
-            }
-          });
-        } else {
-          bboxCtx.fillStyle = 'rgba(255,255,255,0.5)';
-          bboxCtx.font = '12px monospace';
-          bboxCtx.fillText('No persons detected', 12, 24);
-        }
+        const converted = (data?.detections ?? []).map((d: { bbox: number[]; confidence: number; label: string }) => ({
+          bbox: d.bbox as [number,number,number,number],
+          score: d.confidence,
+          class: d.label,
+        }));
+        drawDetections(converted);
       } catch {
+        bboxCtx.clearRect(0, 0, W, H);
         bboxCtx.fillStyle = 'rgba(230,57,70,0.8)';
         bboxCtx.font = '13px monospace';
-        bboxCtx.fillText('ML API Unavailable — passive mode', 12, 24);
+        bboxCtx.fillText('ML unavailable — passive mode', 12, 24);
       }
     };
 
