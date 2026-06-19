@@ -102,4 +102,28 @@ router.post("/coordinates/:id/dispatch", requireAuth, async (req, res): Promise<
   res.json(formatted);
 });
 
+router.post("/coordinates/:id/recall", requireAuth, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+
+  const [coord] = await db
+    .update(coordinatesTable)
+    .set({ dispatched: false, dispatchedAt: null })
+    .where(eq(coordinatesTable.id, id))
+    .returning();
+
+  if (!coord) {
+    res.status(404).json({ error: "Coordinate not found" });
+    return;
+  }
+
+  const formatted = formatCoord(coord);
+  const io = req.app.get("io");
+  if (io) {
+    io.emit("coordinate:recalled", formatted);
+  }
+
+  res.json(formatted);
+});
+
 export default router;

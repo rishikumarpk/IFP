@@ -634,6 +634,77 @@ export const useDispatchTeam = <TError = ErrorType<ErrorResponse>,
       return useMutation(getDispatchTeamMutationOptions(options));
     }
 
+export const getRecallTeamUrl = (id: number,) => {
+
+
+
+
+  return `/api/coordinates/${id}/recall`
+}
+
+/**
+ * Mark a coordinate as no longer dispatched, returning it to pending status
+ * @summary Recall a dispatched team
+ */
+export const recallTeam = async (id: number, options?: RequestInit): Promise<FlaggedCoordinate> => {
+
+  return customFetch<FlaggedCoordinate>(getRecallTeamUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRecallTeamMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recallTeam>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recallTeam>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['recallTeam'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recallTeam>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  recallTeam(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecallTeamMutationResult = NonNullable<Awaited<ReturnType<typeof recallTeam>>>
+
+    export type RecallTeamMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Recall a dispatched team
+ */
+export const useRecallTeam = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recallTeam>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recallTeam>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getRecallTeamMutationOptions(options));
+    }
+
 export const getListStreamsUrl = () => {
 
 

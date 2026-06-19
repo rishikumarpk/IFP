@@ -111,6 +111,26 @@ export const DispatchTeamResponse = zod.object({
 
 
 /**
+ * Mark a coordinate as no longer dispatched, returning it to pending status
+ * @summary Recall a dispatched team
+ */
+export const RecallTeamParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const RecallTeamResponse = zod.object({
+  "id": zod.number(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "priority": zod.enum(['red', 'yellow']),
+  "streamLabel": zod.string().nullish(),
+  "dispatched": zod.boolean(),
+  "dispatchedAt": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
  * Returns all registered video streams
  * @summary List active streams
  */

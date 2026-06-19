@@ -180,6 +180,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /coordinates/{id}/recall:
+    post:
+      operationId: recallTeam
+      tags: [coordinates]
+      summary: Recall a dispatched team
+      description: Mark a coordinate as no longer dispatched, returning it to pending status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Recalled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlaggedCoordinate"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /streams:
     get:
       operationId: listStreams
