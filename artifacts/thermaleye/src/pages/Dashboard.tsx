@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { 
   useListStreams, 
@@ -6,7 +5,6 @@ import {
   useGetDashboardSummary, 
   useCreateStream, 
   useDispatchTeam, 
-
   useLogout,
   useDeleteCoordinate,
   useDeleteStream,
@@ -21,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { LogOut, MapPin, ShieldAlert, Plus, Video, Target, Users, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
+import CoordMap from "@/components/CoordMap";
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
@@ -165,12 +164,23 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Right Panel: Coordinates */}
-        <div className="w-full md:w-[400px] lg:w-[450px] flex flex-col bg-card border border-border h-[500px] md:h-full shadow-lg">
-          <div className="p-4 border-b border-border flex justify-between items-center bg-muted/30">
-            <h2 className="font-bold uppercase tracking-widest text-sm flex items-center gap-2 text-foreground">
-              <MapPin className="w-4 h-4 text-primary" /> Flagged Intel
-            </h2>
+        {/* Right Panel: Map + Coordinates */}
+        <div className="w-full md:w-[400px] lg:w-[450px] flex flex-col bg-card border border-border h-[700px] md:h-full shadow-lg">
+          {/* Map */}
+          <div className="border-b border-border">
+            <div className="p-3 bg-muted/30 border-b border-border flex items-center gap-2">
+              <MapPin className="w-3.5 h-3.5 text-primary" />
+              <span className="text-xs font-bold uppercase tracking-widest text-foreground">Target Grid</span>
+              <span className="ml-auto text-[10px] text-muted-foreground font-mono">{coordinates?.length ?? 0} PIN{(coordinates?.length ?? 0) !== 1 ? "S" : ""}</span>
+            </div>
+            <div className="h-[220px] w-full">
+              <CoordMap coordinates={coordinates ?? []} />
+            </div>
+          </div>
+          {/* Intel list */}
+          <div className="p-3 border-b border-border bg-muted/30 flex items-center gap-2">
+            <MapPin className="w-3.5 h-3.5 text-primary" />
+            <span className="text-xs font-bold uppercase tracking-widest text-foreground">Flagged Intel</span>
           </div>
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-background/30">
             {loadingCoords ? (
