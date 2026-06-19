@@ -4,7 +4,8 @@ import {
   useListCoordinates, 
   useGetDashboardSummary, 
   useCreateStream, 
-  useDispatchTeam, 
+  useDispatchTeam,
+  useRecallTeam,
   useLogout,
   useDeleteCoordinate,
   useDeleteStream,
@@ -33,6 +34,7 @@ export default function Dashboard() {
   const createStream = useCreateStream();
   const deleteStream = useDeleteStream();
   const dispatchTeam = useDispatchTeam();
+  const recallTeam = useRecallTeam();
   const logout = useLogout();
   const deleteCoordinate = useDeleteCoordinate();
 
@@ -82,6 +84,16 @@ export default function Dashboard() {
     );
   };
 
+
+  const handleRecall = (id: number) => {
+    recallTeam.mutate({ id }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListCoordinatesQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+        toast({ title: "Team recalled", description: "Rescue unit standing by." });
+      }
+    });
+  };
 
   const handleDeleteCoord = (id: number) => {
     deleteCoordinate.mutate({ id }, {
@@ -223,9 +235,14 @@ export default function Dashboard() {
                         Dispatch Team
                       </Button>
                     ) : (
-                      <Badge variant="outline" className="rounded-none bg-success/10 text-success border-success/30 uppercase text-[10px] tracking-wider font-bold shadow-[0_0_10px_rgba(42,157,143,0.2)]">
-                        En Route
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="rounded-none bg-success/10 text-success border-success/30 uppercase text-[10px] tracking-wider font-bold shadow-[0_0_10px_rgba(42,157,143,0.2)]">
+                          En Route
+                        </Badge>
+                        <Button size="sm" variant="outline" onClick={() => handleRecall(coord.id)} className="h-7 text-[10px] uppercase tracking-wider rounded-none border-warning/40 text-warning hover:bg-warning hover:text-background transition-colors" disabled={recallTeam.isPending}>
+                          Recall
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>
