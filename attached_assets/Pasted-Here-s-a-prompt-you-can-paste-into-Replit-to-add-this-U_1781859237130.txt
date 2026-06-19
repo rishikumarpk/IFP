@@ -1,0 +1,106 @@
+Here's a prompt you can paste into Replit to add this:
+
+---
+
+Update the Flask detection microservice and the Monitor page with the following changes:
+
+## 1. THERMAL FILTER ON VIDEO FEED (Frontend)
+
+Apply a real-time thermal-camera visual effect to the live video feed using a Canvas/WebGL shader, so a normal MacBook camera looks like thermal imaging output.
+
+**Implementation approach:**
+- Draw the raw video frame onto a hidden canvas
+- Convert each frame to grayscale based on pixel luminance
+- Map grayscale values to a thermal color palette (a "Iron" or "Rainbow" colormap, like real FLIR cameras use):
+  - Black/dark blue → coldest (low luminance)
+  - Purple → Blue → Green → Yellow → Orange → Red → White → hottest (high luminance)
+- Apply this colormap per-pixel using `ImageData` manipulation (`getImageData`/`putImageData`) or a WebGL fragment shader for better performance
+- This filtered canvas becomes the visible video the user sees — NOT the original RGB feed
+- Add a simple lookup table (LUT) function:
+
+```javascript
+function applyThermalColormap(grayscaleValue) {
+  // grayscaleValue: 0-255
+  // Returns [r, g, b] mapped to thermal "Iron" palette
+  const stops = [
+    [0,   [0, 0, 50]],      // cold - dark navy
+    [64,  [60, 0, 120]],    // purple
+    [128, [200, 30, 0]],    // red
+    [192, [255, 140, 0]],   // orange
+    [255, [255, 255, 200]]  // hottest - white/yellow
+  ];
+  // Interpolate between nearest stops based on grayscaleValue
+  // ... linear interpolation logic
+}
+```
+
+- Add a toggle button on the Monitor page: **"Thermal View ON/OFF"** so the user can compare raw vs. thermal-styled feed
+- Run this colormap conversion at ~15-20fps for smooth performance (don't need full 30/60fps for the visual filter)
+
+**Important:** The thermal filter is purely cosmetic/visual for demo purposes. The actual YOLOv8 detection must still run on the **original unfiltered RGB frame** sent to Flask (not the color-mapped thermal-styled frame), since YOLOv8n is trained on regular RGB images and will fail on artificially recolored frames. Only the bounding boxes get overlaid on top of the thermal-styled display.
+
+---
+
+## 2. FLASK MICROSERVICE (No major change, confirm this is in place)
+
+Confirm the Flask `/api/detect` endpoint still receives the **original unmodified RGB frame** (not thermal-styled) from the frontend, runs YOLOv8n pretrained on COCO, and filters detections to `person` class only:
+
+```python
+from flask import Flask, request, jsonify
+from ultralytics import YOLO
+import base64, numpy as np
+from PIL import Image
+import io
+
+app = Flask(__name__)
+model = YOLO("yolov8n.pt")  # pretrained COCO weights
+
+@app.route("/api/detect", methods=["POST"])
+def detect():
+    data = request.json
+    img_data = base64.b64decode(data["image"])
+    image = Image.open(io.BytesIO(img_data)).convert("RGB")
+    frame = np.array(image)
+
+    results = model(frame, verbose=False)[0]
+    detections = []
+
+    for box in results.boxes:
+        cls = int(box.cls[0])
+        label = model.names[cls]
+        if label != "person":
+            continue
+        conf = float(box.conf[0])
+        x1, y1, x2, y2 = map(int, box.xyxy[0])
+        detections.append({
+            "bbox": [x1, y1, x2 - x1, y2 - y1],
+            "confidence": round(conf, 4),
+            "label": "person"
+        })
+
+    return jsonify({"detections": detections})
+
+if __name__ == "__main__":
+    app.run(port=5001)
+```
+
+---
+
+## 3. MONITOR PAGE RENDERING ORDER
+
+Layer order on the Monitor page (bottom to top):
+1. **Thermal-styled canvas** (the colormap-applied video) — this is what's visually shown
+2. **Bounding box overlay canvas** (transparent, drawn on top) — green boxes + confidence labels positioned using the SAME coordinates returned from Flask (since detection ran on the raw frame at the same resolution, bounding box coordinates map 1:1 onto the thermal-styled canvas too)
+
+---
+
+## 4. UI ADDITION
+
+- Add a small toggle switch in the Monitor page top bar: **"🌡️ Thermal View"**
+- When OFF: show plain RGB video with bounding boxes (for debugging)
+- When ON (default): show thermal-colormapped video with bounding boxes
+- Add a label near the colormap toggle: *"Simulated thermal view — MacBook camera + colormap filter (placeholder until drone thermal camera integration)"*
+
+---
+
+This keeps detection accuracy untouched (since YOLO still sees normal RGB) while making the demo visually look like a thermal camera feed. When you later swap in the real Raspberry Pi thermal camera stream, you'd simply turn this cosmetic filter off since the drone feed will already be genuinely thermal.
