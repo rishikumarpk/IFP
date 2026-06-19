@@ -6,7 +6,7 @@ import {
   useGetDashboardSummary, 
   useCreateStream, 
   useDispatchTeam, 
-  useRecallTeam,
+
   useLogout,
   useDeleteCoordinate,
   useDeleteStream,
@@ -18,7 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { LogOut, MapPin, Undo, ShieldAlert, Plus, Video, Target, Users, Trash2 } from "lucide-react";
+import { LogOut, MapPin, ShieldAlert, Plus, Video, Target, Users, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -34,7 +34,6 @@ export default function Dashboard() {
   const createStream = useCreateStream();
   const deleteStream = useDeleteStream();
   const dispatchTeam = useDispatchTeam();
-  const recallTeam = useRecallTeam();
   const logout = useLogout();
   const deleteCoordinate = useDeleteCoordinate();
 
@@ -84,25 +83,10 @@ export default function Dashboard() {
     );
   };
 
-  const handleRecall = (id: number) => {
-    recallTeam.mutate(
-      { id },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListCoordinatesQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-          toast({ title: "Team recalled", description: "Rescue unit standing by." });
-        }
-      }
-    );
-  };
 
-  const [deletedStack, setDeletedStack] = useState<number[]>([]);
-  
   const handleDeleteCoord = (id: number) => {
     deleteCoordinate.mutate({ id }, {
       onSuccess: () => {
-        setDeletedStack(prev => [...prev, id]);
         queryClient.invalidateQueries({ queryKey: getListCoordinatesQueryKey() });
       }
     });
@@ -187,9 +171,6 @@ export default function Dashboard() {
             <h2 className="font-bold uppercase tracking-widest text-sm flex items-center gap-2 text-foreground">
               <MapPin className="w-4 h-4 text-primary" /> Flagged Intel
             </h2>
-            <Button size="sm" variant="ghost" className="h-8 rounded-none text-xs text-muted-foreground hover:text-foreground border border-transparent hover:border-border" disabled={deletedStack.length === 0}>
-              <Undo className="w-4 h-4 mr-1" /> Undo
-            </Button>
           </div>
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-background/30">
             {loadingCoords ? (
@@ -232,14 +213,9 @@ export default function Dashboard() {
                         Dispatch Team
                       </Button>
                     ) : (
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="rounded-none bg-success/10 text-success border-success/30 uppercase text-[10px] tracking-wider font-bold shadow-[0_0_10px_rgba(42,157,143,0.2)]">
-                          En Route
-                        </Badge>
-                        <Button size="sm" variant="outline" onClick={() => handleRecall(coord.id)} className="h-7 text-[10px] uppercase tracking-wider rounded-none border-warning/40 text-warning hover:bg-warning hover:text-background transition-colors" disabled={recallTeam.isPending}>
-                          Recall
-                        </Button>
-                      </div>
+                      <Badge variant="outline" className="rounded-none bg-success/10 text-success border-success/30 uppercase text-[10px] tracking-wider font-bold shadow-[0_0_10px_rgba(42,157,143,0.2)]">
+                        En Route
+                      </Badge>
                     )}
                   </div>
                 </div>
