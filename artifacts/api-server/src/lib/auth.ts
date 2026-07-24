@@ -7,6 +7,7 @@ export interface AuthPayload {
   id: number;
   email: string;
   role: string;
+  totalTroops: number;
 }
 
 export function signToken(payload: AuthPayload): string {

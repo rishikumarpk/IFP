@@ -21,11 +21,13 @@ export interface AuthUser {
   id: number;
   email: string;
   role: string;
+  totalTroops: number;
 }
 
 export interface LoginInput {
   email: string;
   password: string;
+  totalTroops: number;
 }
 
 export type FlaggedCoordinatePriority = typeof FlaggedCoordinatePriority[keyof typeof FlaggedCoordinatePriority];
@@ -46,6 +48,7 @@ export interface FlaggedCoordinate {
   dispatched: boolean;
   /** @nullable */
   dispatchedAt?: string | null;
+  deployedTroops: number;
   createdAt: string;
 }
 
@@ -84,4 +87,8 @@ export interface DashboardSummary {
   dispatched: number;
   activeStreams: number;
 }
+
+export type DispatchTeamBody = {
+  troops: number;
+};
 

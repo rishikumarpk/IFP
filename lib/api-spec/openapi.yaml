@@ -166,6 +166,17 @@ paths:
           required: true
           schema:
             type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                troops:
+                  type: integer
+              required:
+                - troops
       responses:
         "200":
           description: Dispatched
@@ -310,10 +321,13 @@ components:
           type: string
         role:
           type: string
+        totalTroops:
+          type: integer
       required:
         - id
         - email
         - role
+        - totalTroops
 
     LoginInput:
       type: object
@@ -322,9 +336,12 @@ components:
           type: string
         password:
           type: string
+        totalTroops:
+          type: integer
       required:
         - email
         - password
+        - totalTroops
 
     FlaggedCoordinate:
       type: object
@@ -344,6 +361,8 @@ components:
           type: boolean
         dispatchedAt:
           type: ["string", "null"]
+        deployedTroops:
+          type: integer
         createdAt:
           type: string
       required:
@@ -352,6 +371,7 @@ components:
         - longitude
         - priority
         - dispatched
+        - deployedTroops
         - createdAt
 
     CoordinateInput:

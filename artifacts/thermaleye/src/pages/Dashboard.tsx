@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { 
   useListStreams, 
@@ -12,6 +13,7 @@ import {
   getListCoordinatesQueryKey,
   getGetDashboardSummaryQueryKey,
   getListStreamsQueryKey,
+  getGetMeQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -21,11 +23,16 @@ import { LogOut, MapPin, ShieldAlert, Plus, Video, Target, Users, Trash2 } from 
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import CoordMap from "@/components/CoordMap";
+import { useAuth } from "@/context/AuthContext";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { user } = useAuth();
   
   const { data: streams, isLoading: loadingStreams } = useListStreams({ query: { refetchInterval: 5000, queryKey: getListStreamsQueryKey() } });
   const { data: coordinates, isLoading: loadingCoords } = useListCoordinates({ query: { refetchInterval: 3000, queryKey: getListCoordinatesQueryKey() } });
@@ -38,11 +45,31 @@ export default function Dashboard() {
   const logout = useLogout();
   const deleteCoordinate = useDeleteCoordinate();
 
+  // Troop calculation state
+  const totalTroops = user?.totalTroops || 20;
+  const deployedTroops = coordinates?.reduce((sum, c) => sum + (c.deployedTroops || 0), 0) || 0;
+  const availableTroops = Math.max(0, totalTroops - deployedTroops);
+
+  // Dispatch modal state
+  const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
+  const [dispatchCoordId, setDispatchCoordId] = useState<number | null>(null);
+  const [dispatchTroopsInput, setDispatchTroopsInput] = useState(1);
+
   const handleLogout = () => {
     logout.mutate(undefined, {
       onSuccess: () => {
+        queryClient.setQueryData(getGetMeQueryKey(), null);
         queryClient.clear();
         setLocation("/login");
+        toast({ title: "Disconnected", description: "Operator session terminated." });
+      },
+      onError: (err: any) => {
+        console.error("Logout error:", err);
+        // Force local logout even if server/network fails
+        queryClient.setQueryData(getGetMeQueryKey(), null);
+        queryClient.clear();
+        setLocation("/login");
+        toast({ title: "Disconnected", description: "Logged out locally." });
       }
     });
   };
@@ -71,19 +98,46 @@ export default function Dashboard() {
     )
   }
 
-  const handleDispatch = (id: number) => {
+  const handleDispatchClick = (id: number) => {
+    setDispatchCoordId(id);
+    setDispatchTroopsInput(Math.min(1, availableTroops));
+    setDispatchModalOpen(true);
+  };
+
+  const handleConfirmDispatch = () => {
+    if (dispatchCoordId === null) return;
+    if (dispatchTroopsInput < 1 || dispatchTroopsInput > availableTroops) {
+      toast({
+        variant: "destructive",
+        title: "Invalid Troop Count",
+        description: `Please enter a value between 1 and ${availableTroops}.`
+      });
+      return;
+    }
+
     dispatchTeam.mutate(
-      { id },
+      {
+        id: dispatchCoordId,
+        data: { troops: dispatchTroopsInput }
+      },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListCoordinatesQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-          toast({ title: "Team dispatched", description: "Rescue unit en route to coordinates." });
+          setDispatchModalOpen(false);
+          setDispatchCoordId(null);
+          toast({ title: "Team dispatched", description: `Rescue unit of ${dispatchTroopsInput} troops en route.` });
+        },
+        onError: (err: any) => {
+          toast({
+            variant: "destructive",
+            title: "Dispatch Failed",
+            description: err?.message || "An error occurred."
+          });
         }
       }
     );
   };
-
 
   const handleRecall = (id: number) => {
     recallTeam.mutate({ id }, {
@@ -111,13 +165,16 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold tracking-tight uppercase text-foreground">Mission Control</h1>
         </div>
         <div className="flex flex-wrap gap-4 items-center">
-          {summary && (
-            <div className="flex gap-4 md:gap-6 mr-0 md:mr-8 text-xs md:text-sm font-mono bg-background px-4 py-2 border border-border">
-              <div className="flex items-center gap-2 text-muted-foreground"><Target className="w-4 h-4 text-primary"/> Red: <span className="text-foreground font-bold">{summary.redFlags}</span></div>
-              <div className="flex items-center gap-2 text-muted-foreground"><Target className="w-4 h-4 text-warning"/> Yellow: <span className="text-foreground font-bold">{summary.yellowFlags}</span></div>
-              <div className="flex items-center gap-2 text-muted-foreground"><Users className="w-4 h-4 text-success"/> Dispatched: <span className="text-foreground font-bold">{summary.dispatched}</span></div>
-            </div>
-          )}
+          <div className="flex gap-4 md:gap-6 mr-0 md:mr-8 text-xs md:text-sm font-mono bg-background px-4 py-2 border border-border flex-wrap">
+            {summary && (
+              <>
+                <div className="flex items-center gap-2 text-muted-foreground"><Target className="w-4 h-4 text-primary"/> Red: <span className="text-foreground font-bold">{summary.redFlags}</span></div>
+                <div className="flex items-center gap-2 text-muted-foreground"><Target className="w-4 h-4 text-warning"/> Yellow: <span className="text-foreground font-bold">{summary.yellowFlags}</span></div>
+              </>
+            )}
+            <div className="flex items-center gap-2 text-muted-foreground"><Users className="w-4 h-4 text-success"/> Deployed: <span className="text-success font-bold">{deployedTroops}</span></div>
+            <div className="flex items-center gap-2 text-muted-foreground"><Users className="w-4 h-4 text-blue-400"/> Available: <span className="text-blue-400 font-bold">{availableTroops} / {totalTroops}</span></div>
+          </div>
           <Button variant="outline" size="sm" onClick={handleLogout} className="border-border rounded-none uppercase text-xs tracking-wider bg-background/50 hover:bg-destructive hover:text-white hover:border-destructive transition-colors">
             <LogOut className="w-4 h-4 md:mr-2" /> <span className="hidden md:inline">Disconnect</span>
           </Button>
@@ -231,13 +288,13 @@ export default function Dashboard() {
                       {coord.streamLabel || 'Unknown source'}
                     </span>
                     {!coord.dispatched ? (
-                      <Button size="sm" onClick={() => handleDispatch(coord.id)} className="h-7 text-[10px] uppercase tracking-wider rounded-none bg-secondary hover:bg-primary border border-border hover:border-primary text-foreground hover:text-white transition-colors" disabled={dispatchTeam.isPending}>
+                      <Button size="sm" onClick={() => handleDispatchClick(coord.id)} className="h-7 text-[10px] uppercase tracking-wider rounded-none bg-secondary hover:bg-primary border border-border hover:border-primary text-foreground hover:text-white transition-colors" disabled={availableTroops === 0}>
                         Dispatch Team
                       </Button>
                     ) : (
                       <div className="flex items-center gap-2">
                         <Badge variant="outline" className="rounded-none bg-success/10 text-success border-success/30 uppercase text-[10px] tracking-wider font-bold shadow-[0_0_10px_rgba(42,157,143,0.2)]">
-                          En Route
+                          En Route ({coord.deployedTroops} Troops)
                         </Badge>
                         <Button size="sm" variant="outline" onClick={() => handleRecall(coord.id)} className="h-7 text-[10px] uppercase tracking-wider rounded-none border-warning/40 text-warning hover:bg-warning hover:text-background transition-colors" disabled={recallTeam.isPending}>
                           Recall
@@ -251,6 +308,66 @@ export default function Dashboard() {
           </div>
         </div>
       </main>
+
+      {/* Dispatch Modal */}
+      <Dialog open={dispatchModalOpen} onOpenChange={setDispatchModalOpen}>
+        <DialogContent className="bg-card border-border rounded-none sm:max-w-md shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="uppercase tracking-widest text-foreground font-bold flex items-center gap-2 border-b border-border pb-4">
+              <Users className="w-5 h-5 text-primary" /> Dispatch Rescue Team
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <p className="text-muted-foreground text-sm">
+              Specify the number of search and rescue personnel to deploy at this target location.
+            </p>
+            <div className="bg-background border border-border p-4 font-mono text-sm text-foreground space-y-3">
+              <div className="flex justify-between items-center border-b border-border/50 pb-2">
+                <span className="text-muted-foreground uppercase text-[10px] tracking-widest">Available Troops</span>
+                <span className="font-bold text-success">{availableTroops}</span>
+              </div>
+              
+              <div className="flex flex-col gap-2 pt-2">
+                <Label htmlFor="dispatchTroops" className="text-muted-foreground uppercase text-[10px] tracking-widest">Personnel to Deploy</Label>
+                <Input
+                  id="dispatchTroops"
+                  type="number"
+                  min={1}
+                  max={availableTroops}
+                  value={dispatchTroopsInput}
+                  onChange={(e) => setDispatchTroopsInput(Math.min(availableTroops, Math.max(1, Number(e.target.value))))}
+                  className="bg-card border-border font-mono rounded-none h-11 text-sm focus-visible:ring-primary focus-visible:border-primary"
+                  disabled={availableTroops === 0}
+                />
+              </div>
+            </div>
+            {availableTroops === 0 && (
+              <p className="text-xs text-primary font-mono bg-primary/10 border border-primary/20 p-2 uppercase tracking-wide">
+                ⚠️ All personnel currently deployed. Recall a team before dispatching new units.
+              </p>
+            )}
+          </div>
+          <DialogFooter className="gap-3 sm:gap-0 pt-2">
+            <Button 
+              variant="outline" 
+              className="rounded-none border-border uppercase tracking-widest text-xs h-10 hover:bg-muted" 
+              onClick={() => {
+                setDispatchModalOpen(false);
+                setDispatchCoordId(null);
+              }}
+            >
+              Abort
+            </Button>
+            <Button
+              className="rounded-none uppercase tracking-widest font-bold text-xs h-10 text-white bg-primary hover:bg-primary/90"
+              onClick={handleConfirmDispatch}
+              disabled={dispatchTeam.isPending || availableTroops === 0 || dispatchTroopsInput < 1 || dispatchTroopsInput > availableTroops}
+            >
+              {dispatchTeam.isPending ? "Dispatching..." : "Confirm Dispatch"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

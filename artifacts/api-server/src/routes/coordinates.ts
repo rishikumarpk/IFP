@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db, coordinatesTable, dispatchLogTable } from "@workspace/db";
 import { eq, desc, sql } from "drizzle-orm";
 import { requireAuth } from "../lib/auth";
-import { CreateCoordinateBody, DeleteCoordinateParams, DispatchTeamParams } from "@workspace/api-zod";
+import { CreateCoordinateBody, DeleteCoordinateParams, DispatchTeamParams, DispatchTeamBody } from "@workspace/api-zod";
 
 const router = Router();
 
@@ -15,6 +15,7 @@ function formatCoord(c: typeof coordinatesTable.$inferSelect) {
     streamLabel: c.streamLabel,
     dispatched: c.dispatched,
     dispatchedAt: c.dispatchedAt ? c.dispatchedAt.toISOString() : null,
+    deployedTroops: c.deployedTroops,
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -80,16 +81,45 @@ router.post("/coordinates/:id/dispatch", requireAuth, async (req, res): Promise<
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
 
-  const [coord] = await db
-    .update(coordinatesTable)
-    .set({ dispatched: true, dispatchedAt: new Date() })
-    .where(eq(coordinatesTable.id, id))
-    .returning();
+  const parsedBody = DispatchTeamBody.safeParse(req.body);
+  if (!parsedBody.success) {
+    res.status(400).json({ error: parsedBody.error.message });
+    return;
+  }
+  const { troops } = parsedBody.data;
 
-  if (!coord) {
+  // Retrieve user and their totalTroops from the token
+  const user = (req as typeof req & { user: { totalTroops: number } }).user;
+  const totalTroops = user.totalTroops || 20;
+
+  // Compute total currently deployed troops
+  const allCoords = await db
+    .select({ deployedTroops: coordinatesTable.deployedTroops })
+    .from(coordinatesTable)
+    .where(eq(coordinatesTable.dispatched, true));
+  const totalDeployed = allCoords.reduce((sum, c) => sum + (c.deployedTroops || 0), 0);
+
+  const [existingCoord] = await db
+    .select()
+    .from(coordinatesTable)
+    .where(eq(coordinatesTable.id, id));
+
+  if (!existingCoord) {
     res.status(404).json({ error: "Coordinate not found" });
     return;
   }
+
+  const oldTroops = existingCoord.dispatched ? existingCoord.deployedTroops : 0;
+  if (totalDeployed - oldTroops + troops > totalTroops) {
+    res.status(400).json({ error: `Insufficient troops available. Attempting to deploy ${troops}, but only ${totalTroops - (totalDeployed - oldTroops)} available.` });
+    return;
+  }
+
+  const [coord] = await db
+    .update(coordinatesTable)
+    .set({ dispatched: true, dispatchedAt: new Date(), deployedTroops: troops })
+    .where(eq(coordinatesTable.id, id))
+    .returning();
 
   await db.insert(dispatchLogTable).values({ coordinateId: id });
 
@@ -108,7 +138,7 @@ router.post("/coordinates/:id/recall", requireAuth, async (req, res): Promise<vo
 
   const [coord] = await db
     .update(coordinatesTable)
-    .set({ dispatched: false, dispatchedAt: null })
+    .set({ dispatched: false, dispatchedAt: null, deployedTroops: 0 })
     .where(eq(coordinatesTable.id, id))
     .returning();
 

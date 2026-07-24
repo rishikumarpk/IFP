@@ -23,6 +23,7 @@ import type {
   AuthUser,
   CoordinateInput,
   DashboardSummary,
+  DispatchTeamBody,
   ErrorResponse,
   FlaggedCoordinate,
   HealthStatus,
@@ -575,14 +576,16 @@ export const getDispatchTeamUrl = (id: number,) => {
  * Mark a coordinate as dispatched and log the dispatch
  * @summary Dispatch a rescue team
  */
-export const dispatchTeam = async (id: number, options?: RequestInit): Promise<FlaggedCoordinate> => {
+export const dispatchTeam = async (id: number,
+    dispatchTeamBody: DispatchTeamBody, options?: RequestInit): Promise<FlaggedCoordinate> => {
 
   return customFetch<FlaggedCoordinate>(getDispatchTeamUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      dispatchTeamBody,)
   }
 );}
 
@@ -590,8 +593,8 @@ export const dispatchTeam = async (id: number, options?: RequestInit): Promise<F
 
 
 export const getDispatchTeamMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dispatchTeam>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof dispatchTeam>>, TError,{id: number}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dispatchTeam>>, TError,{id: number;data: BodyType<DispatchTeamBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof dispatchTeam>>, TError,{id: number;data: BodyType<DispatchTeamBody>}, TContext> => {
 
 const mutationKey = ['dispatchTeam'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -603,10 +606,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dispatchTeam>>, {id: number}> = (props) => {
-          const {id} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dispatchTeam>>, {id: number;data: BodyType<DispatchTeamBody>}> = (props) => {
+          const {id,data} = props ?? {};
 
-          return  dispatchTeam(id,requestOptions)
+          return  dispatchTeam(id,data,requestOptions)
         }
 
 
@@ -617,18 +620,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type DispatchTeamMutationResult = NonNullable<Awaited<ReturnType<typeof dispatchTeam>>>
-
+    export type DispatchTeamMutationBody = BodyType<DispatchTeamBody>
     export type DispatchTeamMutationError = ErrorType<ErrorResponse>
 
     /**
  * @summary Dispatch a rescue team
  */
 export const useDispatchTeam = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dispatchTeam>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dispatchTeam>>, TError,{id: number;data: BodyType<DispatchTeamBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof dispatchTeam>>,
         TError,
-        {id: number},
+        {id: number;data: BodyType<DispatchTeamBody>},
         TContext
       > => {
       return useMutation(getDispatchTeamMutationOptions(options));

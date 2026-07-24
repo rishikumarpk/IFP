@@ -2,7 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { signToken, requireAuth } from "../lib/auth";
+import { signToken, requireAuth, AuthPayload } from "../lib/auth";
 import { LoginBody } from "@workspace/api-zod";
 
 const router = Router();
@@ -14,7 +14,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  const { email, password } = parsed.data;
+  const { email, password, totalTroops } = parsed.data;
   const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email));
 
   if (!user) {
@@ -28,7 +28,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  const token = signToken({ id: user.id, email: user.email, role: user.role });
+  const token = signToken({ id: user.id, email: user.email, role: user.role, totalTroops });
 
   res.cookie("auth_token", token, {
     httpOnly: true,
@@ -37,7 +37,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     maxAge: 24 * 60 * 60 * 1000,
   });
 
-  res.json({ id: user.id, email: user.email, role: user.role });
+  res.json({ id: user.id, email: user.email, role: user.role, totalTroops });
 });
 
 router.post("/auth/logout", (_req, res): void => {
@@ -46,8 +46,8 @@ router.post("/auth/logout", (_req, res): void => {
 });
 
 router.get("/auth/me", requireAuth, (req, res): void => {
-  const user = (req as typeof req & { user: { id: number; email: string; role: string } }).user;
-  res.json({ id: user.id, email: user.email, role: user.role });
+  const user = (req as typeof req & { user: AuthPayload }).user;
+  res.json({ id: user.id, email: user.email, role: user.role, totalTroops: user.totalTroops });
 });
 
 export default router;

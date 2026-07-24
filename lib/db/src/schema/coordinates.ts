@@ -1,4 +1,4 @@
-import { pgTable, serial, real, text, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, real, text, boolean, timestamp, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -10,6 +10,7 @@ export const coordinatesTable = pgTable("flagged_coordinates", {
   streamLabel: text("stream_label"),
   dispatched: boolean("dispatched").notNull().default(false),
   dispatchedAt: timestamp("dispatched_at"),
+  deployedTroops: integer("deployed_troops").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

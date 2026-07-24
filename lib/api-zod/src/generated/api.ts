@@ -23,13 +23,15 @@ export const HealthCheckResponse = zod.object({
  */
 export const LoginBody = zod.object({
   "email": zod.string(),
-  "password": zod.string()
+  "password": zod.string(),
+  "totalTroops": zod.number()
 })
 
 export const LoginResponse = zod.object({
   "id": zod.number(),
   "email": zod.string(),
-  "role": zod.string()
+  "role": zod.string(),
+  "totalTroops": zod.number()
 })
 
 
@@ -49,7 +51,8 @@ export const LogoutResponse = zod.object({
 export const GetMeResponse = zod.object({
   "id": zod.number(),
   "email": zod.string(),
-  "role": zod.string()
+  "role": zod.string(),
+  "totalTroops": zod.number()
 })
 
 
@@ -65,6 +68,7 @@ export const ListCoordinatesResponseItem = zod.object({
   "streamLabel": zod.string().nullish(),
   "dispatched": zod.boolean(),
   "dispatchedAt": zod.string().nullish(),
+  "deployedTroops": zod.number(),
   "createdAt": zod.string()
 })
 export const ListCoordinatesResponse = zod.array(ListCoordinatesResponseItem)
@@ -98,6 +102,10 @@ export const DispatchTeamParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const DispatchTeamBody = zod.object({
+  "troops": zod.number()
+})
+
 export const DispatchTeamResponse = zod.object({
   "id": zod.number(),
   "latitude": zod.number(),
@@ -106,6 +114,7 @@ export const DispatchTeamResponse = zod.object({
   "streamLabel": zod.string().nullish(),
   "dispatched": zod.boolean(),
   "dispatchedAt": zod.string().nullish(),
+  "deployedTroops": zod.number(),
   "createdAt": zod.string()
 })
 
@@ -126,6 +135,7 @@ export const RecallTeamResponse = zod.object({
   "streamLabel": zod.string().nullish(),
   "dispatched": zod.boolean(),
   "dispatchedAt": zod.string().nullish(),
+  "deployedTroops": zod.number(),
   "createdAt": zod.string()
 })
 

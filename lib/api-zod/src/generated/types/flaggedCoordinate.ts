@@ -17,5 +17,6 @@ export interface FlaggedCoordinate {
   dispatched: boolean;
   /** @nullable */
   dispatchedAt?: string | null;
+  deployedTroops: number;
   createdAt: string;
 }

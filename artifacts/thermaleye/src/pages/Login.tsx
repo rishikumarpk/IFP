@@ -12,6 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 export default function Login() {
   const [email, setEmail] = useState("user@admin.com");
   const [password, setPassword] = useState("admin123");
+  const [totalTroops, setTotalTroops] = useState(20);
   const [, setLocation] = useLocation();
   const loginMutation = useLogin();
   const queryClient = useQueryClient();
@@ -27,7 +28,7 @@ export default function Login() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     loginMutation.mutate(
-      { data: { email, password } },
+      { data: { email, password, totalTroops } },
       {
         onSuccess: (userData) => {
           queryClient.setQueryData(getGetMeQueryKey(), userData);
@@ -73,6 +74,18 @@ export default function Login() {
               type="password" 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              className="bg-background border-border text-foreground font-mono focus-visible:ring-primary rounded-none"
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="totalTroops" className="text-xs uppercase tracking-wider text-muted-foreground">Total Troops Available</Label>
+            <Input 
+              id="totalTroops" 
+              type="number"
+              min={1}
+              value={totalTroops}
+              onChange={(e) => setTotalTroops(Number(e.target.value))}
               className="bg-background border-border text-foreground font-mono focus-visible:ring-primary rounded-none"
               required
             />

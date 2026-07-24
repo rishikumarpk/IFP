@@ -10,6 +10,7 @@ export * from './authUser';
 export * from './coordinateInput';
 export * from './coordinateInputPriority';
 export * from './dashboardSummary';
+export * from './dispatchTeamBody';
 export * from './errorResponse';
 export * from './flaggedCoordinate';
 export * from './flaggedCoordinatePriority';
