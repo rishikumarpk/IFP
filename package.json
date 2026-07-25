@@ -10,9 +10,10 @@
   },
   "private": true,
   "devDependencies": {
-    "bcryptjs": "^3.0.3",
     "@types/bcryptjs": "^3.0.0",
+    "bcryptjs": "^3.0.3",
     "prettier": "^3.8.3",
+    "tsx": "catalog:",
     "typescript": "~5.9.3"
   }
 }

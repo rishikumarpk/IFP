@@ -78,6 +78,7 @@
   "dependencies": {
     "@tensorflow-models/coco-ssd": "^2.2.3",
     "@tensorflow/tfjs": "^4.22.0",
+    "firebase": "^12.1.0",
     "leaflet": "^1.9.4",
     "react-leaflet": "^5.0.0"
   }

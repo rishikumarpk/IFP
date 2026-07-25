@@ -51,6 +51,12 @@ Ensure Docker Desktop is open and run:
 docker compose up -d
 ```
 
+If Docker reports `docker-credential-desktop: executable file not found`, pull and start the public PostgreSQL image with an isolated temporary Docker configuration:
+```bash
+DOCKER_CONFIG="$(mktemp -d)" docker pull postgres:16-alpine
+docker compose up -d
+```
+
 ### 3. Install Workspace Dependencies
 Installs dependencies for both library packages and application artifacts:
 ```bash
@@ -64,7 +70,7 @@ pnpm --filter @workspace/db run push
 ```
 
 ### 5. Seed the Database
-Create the default admin user credentials in your database:
+Create the default email/password admin plus every Google admin in `ADMIN_EMAILS`:
 ```bash
 npx tsx scripts/seed.ts
 ```
@@ -121,3 +127,56 @@ Use the following default credentials created by the seed script to log into the
 
 * **Username/Email**: `user@admin.com`
 * **Password**: `admin123`
+
+---
+
+## Firebase Authentication (Google Sign-In)
+
+The login page supports Google Sign-In via Firebase (project: **ifp-thermaleye**).
+
+> **Admin-only:** A Google account must have a Firebase ID token verified by the backend, a verified Google email, and a matching `usersTable` record whose `role` is `admin`. Unknown and non-admin accounts are rejected.
+
+Before using Google Sign-In, enable it in Firebase Console: **Authentication → Sign-in method → Google → Enable → Save**. For local development, also add `localhost` under **Authentication → Settings → Authorized domains**. The sign-in button always opens the Google account chooser.
+
+### How to grant a new admin Google access
+
+Set the comma-separated `ADMIN_EMAILS` value in `.env`, then seed the database:
+
+```bash
+ADMIN_EMAILS=operator1@gmail.com,operator2@gmail.com
+npx tsx scripts/seed.ts
+```
+
+Alternatively, add the operator's Gmail address directly to the database:
+
+**Option A — Edit the seed script** (`scripts/seed.ts`) and add an entry with `passwordHash: null, provider: "google"`, then re-run:
+```bash
+npx tsx scripts/seed.ts
+```
+
+**Option B — Direct DB insert** (using `drizzle-kit studio` or `psql`):
+```sql
+INSERT INTO users (email, password_hash, role, provider)
+VALUES ('operator@gmail.com', NULL, 'admin', 'google')
+ON CONFLICT DO NOTHING;
+```
+
+### Firebase project setup (already done)
+The Firebase Web SDK config for `ifp-thermaleye` is baked into the frontend — no additional env vars needed on the client side.
+
+The backend verifies every token with Firebase Admin. Add the service-account values from Firebase Console → Project Settings → Service accounts → **Generate new private key** to `.env` (the client-side Firebase config is not sufficient):
+```bash
+FIREBASE_PROJECT_ID=ifp-thermaleye
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxx@ifp-thermaleye.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+```
+Generate it from Firebase Console → Project Settings → Service accounts → **Generate new private key**.
+
+All three `FIREBASE_*` values are required. The API intentionally rejects Google sign-in if any is absent.
+
+### Push the updated schema
+```bash
+pnpm --filter @workspace/db run push-force
+```
+
+---

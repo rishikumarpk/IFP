@@ -12,6 +12,7 @@ export * from './coordinateInputPriority';
 export * from './dashboardSummary';
 export * from './dispatchTeamBody';
 export * from './errorResponse';
+export * from './firebaseLoginInput';
 export * from './flaggedCoordinate';
 export * from './flaggedCoordinatePriority';
 export * from './healthStatus';

@@ -11,6 +11,10 @@ out-tsc
 # dependencies
 node_modules
 
+# Local environment credentials
+.env
+flask-service/.venv/
+
 # IDEs and editors
 /.idea
 .project

@@ -25,6 +25,7 @@ import type {
   DashboardSummary,
   DispatchTeamBody,
   ErrorResponse,
+  FirebaseLoginInput,
   FlaggedCoordinate,
   HealthStatus,
   LoginInput,
@@ -193,6 +194,78 @@ export const useLogin = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getLoginMutationOptions(options));
+    }
+
+export const getFirebaseLoginUrl = () => {
+
+
+
+
+  return `/api/auth/firebase`
+}
+
+/**
+ * Authenticate user using Firebase ID Token
+ * @summary Firebase Login
+ */
+export const firebaseLogin = async (firebaseLoginInput: FirebaseLoginInput, options?: RequestInit): Promise<AuthUser> => {
+
+  return customFetch<AuthUser>(getFirebaseLoginUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      firebaseLoginInput,)
+  }
+);}
+
+
+
+
+export const getFirebaseLoginMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof firebaseLogin>>, TError,{data: BodyType<FirebaseLoginInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof firebaseLogin>>, TError,{data: BodyType<FirebaseLoginInput>}, TContext> => {
+
+const mutationKey = ['firebaseLogin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof firebaseLogin>>, {data: BodyType<FirebaseLoginInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  firebaseLogin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FirebaseLoginMutationResult = NonNullable<Awaited<ReturnType<typeof firebaseLogin>>>
+    export type FirebaseLoginMutationBody = BodyType<FirebaseLoginInput>
+    export type FirebaseLoginMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Firebase Login
+ */
+export const useFirebaseLogin = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof firebaseLogin>>, TError,{data: BodyType<FirebaseLoginInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof firebaseLogin>>,
+        TError,
+        {data: BodyType<FirebaseLoginInput>},
+        TContext
+      > => {
+      return useMutation(getFirebaseLoginMutationOptions(options));
     }
 
 export const getLogoutUrl = () => {

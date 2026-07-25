@@ -30,6 +30,10 @@ export interface LoginInput {
   totalTroops: number;
 }
 
+export interface FirebaseLoginInput {
+  idToken: string;
+}
+
 export type FlaggedCoordinatePriority = typeof FlaggedCoordinatePriority[keyof typeof FlaggedCoordinatePriority];
 
 

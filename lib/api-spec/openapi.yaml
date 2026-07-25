@@ -59,6 +59,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /auth/firebase:
+    post:
+      operationId: firebaseLogin
+      tags: [auth]
+      summary: Firebase Login
+      description: Authenticate user using Firebase ID Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FirebaseLoginInput"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /auth/logout:
     post:
       operationId: logout
@@ -342,6 +368,14 @@ components:
         - email
         - password
         - totalTroops
+
+    FirebaseLoginInput:
+      type: object
+      properties:
+        idToken:
+          type: string
+      required:
+        - idToken
 
     FlaggedCoordinate:
       type: object

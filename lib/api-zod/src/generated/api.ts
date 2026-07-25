@@ -36,6 +36,22 @@ export const LoginResponse = zod.object({
 
 
 /**
+ * Authenticate user using Firebase ID Token
+ * @summary Firebase Login
+ */
+export const FirebaseLoginBody = zod.object({
+  "idToken": zod.string()
+})
+
+export const FirebaseLoginResponse = zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "role": zod.string(),
+  "totalTroops": zod.number()
+})
+
+
+/**
  * Clear authentication session
  * @summary Logout
  */
@@ -182,5 +198,4 @@ export const GetDashboardSummaryResponse = zod.object({
   "dispatched": zod.number(),
   "activeStreams": zod.number()
 })
-
 
