@@ -3,6 +3,9 @@ import { Server as SocketIOServer } from "socket.io";
 import app from "./app";
 import { logger } from "./lib/logger";
 
+console.log('PORT:', process.env.PORT);
+console.log('FIREBASE_PROJECT_ID:', process.env.FIREBASE_PROJECT_ID);
+console.log('FIREBASE_PRIVATE_KEY_B64 exists?', !!process.env.FIREBASE_PRIVATE_KEY_B64);
 const rawPort = process.env["PORT"];
 
 if (!rawPort) {
@@ -11,11 +14,13 @@ if (!rawPort) {
   );
 }
 
-const port = Number(rawPort);
-
-if (Number.isNaN(port) || port <= 0) {
-  throw new Error(`Invalid PORT value: "${rawPort}"`);
+const port = process.env.PORT;
+if (!port) {
+  console.error('❌ PORT environment variable is required');
+  process.exit(1);
 }
+
+
 
 const httpServer = createServer(app);
 

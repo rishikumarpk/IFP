@@ -16,9 +16,15 @@ function getAdminApp(): App | null {
     return _app;
   }
 
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+ const projectId = process.env.FIREBASE_PROJECT_ID;
+ const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+ const privateKey = process.env.FIREBASE_PRIVATE_KEY_B64
+  ? Buffer.from(process.env.FIREBASE_PRIVATE_KEY_B64, "base64").toString("utf-8")
+  : process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  console.log("HAS CARRIAGE RETURN:", privateKey?.includes("\r"));
+  console.log("LINE COUNT:", privateKey?.split("\n").length);
+  console.log("FIRST LINE:", JSON.stringify(privateKey?.split("\n")[0]));
+  console.log("SECOND LINE:", JSON.stringify(privateKey?.split("\n")[1]));
 
   if (!projectId || !clientEmail || !privateKey) {
     console.error(
