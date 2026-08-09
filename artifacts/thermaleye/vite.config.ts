@@ -33,6 +33,7 @@ export default defineConfig({
         ]
       : []),
   ],
+  envDir: path.resolve(__dirname, "../../"),
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
