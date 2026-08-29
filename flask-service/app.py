@@ -1,18 +1,17 @@
 # ThermalEye Flask Detection Microservice
-# Install: pip install flask ultralytics opencv-python pillow
+# Install: pip install -r requirements.txt
 #
 # Usage: python app.py
 # Runs on port 5001
-#
-# FUTURE PHASE: swap "yolov8n.pt" with custom thermal model weights:
-#   model = YOLO("thermal_model.pt")
-# That single line change is the only thing needed.
 
 from flask import Flask, request, jsonify
 import base64
 import io
+import os
 
 app = Flask(__name__)
+
+MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "best.pt")
 
 # Lazy-load model so import errors don't crash startup
 model = None
@@ -21,10 +20,23 @@ def get_model():
     global model
     if model is None:
         try:
-            from ultralytics import YOLO
-            model = YOLO("yolov8n.pt")
+            import torch
+            # best.pt is a YOLOv5-format checkpoint (not YOLOv8/ultralytics-compatible).
+            # PyTorch >=2.6 defaults torch.load to weights_only=True, which refuses to
+            # unpickle the YOLOv5 model classes. We trust this checkpoint (our own
+            # trained weights), so relax that default for this load only.
+            _torch_load = torch.load
+            def _load_full(*args, **kwargs):
+                kwargs.setdefault("weights_only", False)
+                return _torch_load(*args, **kwargs)
+            torch.load = _load_full
+
+            import yolov5
+            model = yolov5.load(MODEL_PATH)
+
+            torch.load = _torch_load
         except ImportError:
-            raise RuntimeError("ultralytics not installed. Run: pip install ultralytics opencv-python pillow")
+            raise RuntimeError("yolov5 not installed. Run: pip install yolov5 opencv-python pillow")
     return model
 
 
@@ -35,27 +47,23 @@ def detect():
         return jsonify({"error": "Missing image field", "detections": []}), 400
 
     try:
-        import numpy as np
         from PIL import Image
 
         img_data = base64.b64decode(data["image"])
         image = Image.open(io.BytesIO(img_data)).convert("RGB")
-        frame = np.array(image)
 
         yolo = get_model()
-        results = yolo(frame, verbose=False)[0]
+        results = yolo(image)
         detections = []
 
-        for box in results.boxes:
-            cls = int(box.cls[0])
-            label = yolo.names[cls]
+        for *box, conf, cls in results.xyxy[0].tolist():
+            label = yolo.names[int(cls)]
             if label != "person":
                 continue  # Filter to persons only
-            conf = float(box.conf[0])
-            x1, y1, x2, y2 = map(int, box.xyxy[0])
+            x1, y1, x2, y2 = map(int, box)
             detections.append({
                 "bbox": [x1, y1, x2 - x1, y2 - y1],
-                "confidence": round(conf, 4),
+                "confidence": round(float(conf), 4),
                 "label": "person"
             })
 
@@ -72,5 +80,5 @@ def health():
 
 if __name__ == "__main__":
     print("ThermalEye Flask Detection Service starting on port 5001...")
-    print("Install dependencies: pip install flask ultralytics opencv-python pillow")
+    print("Install dependencies: pip install -r requirements.txt")
     app.run(port=5001, debug=False)
