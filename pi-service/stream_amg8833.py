@@ -111,5 +111,14 @@ def get_gps():
     """Endpoint for your external application to poll raw GPS data"""
     return jsonify(gps_data)
 
+@app.route('/thermal_data')
+def get_thermal_data():
+    """Raw 8x8 Celsius temperature matrix, for client-side blob detection."""
+    try:
+        pixels = np.array(amg.pixels).tolist()
+        return jsonify({"pixels": pixels, "timestamp": time.time()})
+    except Exception as e:
+        return jsonify({"pixels": None, "error": str(e)}), 500
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, threaded=True)
