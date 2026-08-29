@@ -61,4 +61,19 @@ router.get("/thermal/gps", requireAuth, async (_req, res): Promise<void> => {
   }
 });
 
+router.get("/thermal/data", requireAuth, async (_req, res): Promise<void> => {
+  try {
+    const upstream = await fetch(`${PI_STREAM_URL}/thermal_data`);
+    if (!upstream.ok) {
+      res.status(502).json({ pixels: null, error: "Thermal data unavailable" });
+      return;
+    }
+    const data = await upstream.json();
+    res.json(data);
+  } catch (err) {
+    logger.warn({ err }, "Thermal data endpoint (Pi) unreachable");
+    res.status(502).json({ pixels: null, error: "Pi unreachable" });
+  }
+});
+
 export default router;
