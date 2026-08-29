@@ -10,41 +10,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Video, Target, Crosshair, AlertCircle, ShieldAlert, Thermometer } from "lucide-react";
+import { ArrowLeft, Video, Target, Crosshair, AlertCircle, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import * as cocoSsd from "@tensorflow-models/coco-ssd";
-import "@tensorflow/tfjs";
 
-const THERMAL_STOPS: Array<{ at: number; rgb: [number, number, number] }> = [
-  { at: 0,   rgb: [0,   0,   50]  },
-  { at: 64,  rgb: [60,  0,   120] },
-  { at: 128, rgb: [200, 30,  0]   },
-  { at: 192, rgb: [255, 140, 0]   },
-  { at: 255, rgb: [255, 255, 200] },
-];
-
-function applyThermalColormap(gray: number): [number, number, number] {
-  let lo = THERMAL_STOPS[0];
-  let hi = THERMAL_STOPS[THERMAL_STOPS.length - 1];
-  for (let i = 0; i < THERMAL_STOPS.length - 1; i++) {
-    if (gray >= THERMAL_STOPS[i].at && gray <= THERMAL_STOPS[i + 1].at) {
-      lo = THERMAL_STOPS[i];
-      hi = THERMAL_STOPS[i + 1];
-      break;
-    }
-  }
-  const range = hi.at - lo.at || 1;
-  const t = (gray - lo.at) / range;
-  return [
-    Math.round(lo.rgb[0] + t * (hi.rgb[0] - lo.rgb[0])),
-    Math.round(lo.rgb[1] + t * (hi.rgb[1] - lo.rgb[1])),
-    Math.round(lo.rgb[2] + t * (hi.rgb[2] - lo.rgb[2])),
-  ];
-}
-
+// Matches the frame size produced by pi-service/stream_amg8833.py
 const W = 640;
-const H = 360;
+const H = 640;
+
+interface PiGpsData {
+  latitude: number | null;
+  longitude: number | null;
+  altitude: string | null;
+  satellites: number;
+  status: string;
+}
 
 export default function Monitor() {
   const [, params] = useRoute("/monitor/:streamId");
@@ -52,17 +32,14 @@ export default function Monitor() {
   const { data: streams } = useListStreams({ query: { queryKey: getListStreamsQueryKey() } });
   const stream = streams?.find(s => s.id === Number(streamId));
 
-  const videoRef      = useRef<HTMLVideoElement>(null);
+  const thermalImgRef = useRef<HTMLImageElement>(null);
   const captureRef    = useRef<HTMLCanvasElement>(null);
-  const thermalRef    = useRef<HTMLCanvasElement>(null);
   const bboxRef       = useRef<HTMLCanvasElement>(null);
-  const modelRef      = useRef<cocoSsd.ObjectDetection | null>(null);
 
   const queryClient = useQueryClient();
   const createCoordinate = useCreateCoordinate();
   const { toast } = useToast();
 
-  const [thermalOn, setThermalOn] = useState(true);
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
   const [gpsStatus, setGpsStatus] = useState<"acquiring" | "locked" | "denied">("acquiring");
@@ -75,66 +52,24 @@ export default function Monitor() {
     `> Thermal optics OK.`,
   ]);
 
-  const thermalOnRef = useRef(thermalOn);
-  thermalOnRef.current = thermalOn;
+  // Latest locked GPS fix, for tagging detections — independent of the
+  // (possibly manually edited) lat/lng input fields.
+  const gpsRef = useRef<{ lat: string | null; lng: string | null }>({ lat: null, lng: null });
+  const wasLockedRef = useRef(false);
 
   const addLog = (msg: string) => {
     setLogs(prev => [...prev.slice(-15), msg]);
   };
 
   useEffect(() => {
-    addLog('> Loading COCO-SSD detection model…');
-    cocoSsd.load().then(m => {
-      modelRef.current = m;
-      addLog('> COCO-SSD ready. Person detection active.');
-    }).catch(() => {
-      addLog('> COCO-SSD load failed. Flask fallback active.');
-    });
-  }, []);
-
-  useEffect(() => {
-    const video    = videoRef.current;
+    const img      = thermalImgRef.current;
     const capture  = captureRef.current;
-    const thermal  = thermalRef.current;
     const bbox     = bboxRef.current;
-    if (!video || !capture || !thermal || !bbox) return;
+    if (!img || !capture || !bbox) return;
 
     const captureCtx = capture.getContext('2d', { willReadFrequently: true });
-    const thermalCtx = thermal.getContext('2d');
     const bboxCtx    = bbox.getContext('2d');
-    if (!captureCtx || !thermalCtx || !bboxCtx) return;
-
-    navigator.mediaDevices.getUserMedia({ video: true })
-      .then(s => { if (videoRef.current) videoRef.current.srcObject = s; })
-      .catch(err => addLog(`> Webcam denied: ${err.message}`));
-
-    let thermalFrame: NodeJS.Timeout;
-    let detectFrame: NodeJS.Timeout;
-
-    const renderThermal = () => {
-      if (video.readyState < 2) return;
-
-      captureCtx.drawImage(video, 0, 0, W, H);
-
-      if (thermalOnRef.current) {
-        const raw = captureCtx.getImageData(0, 0, W, H);
-        const out = thermalCtx.createImageData(W, H);
-        const src = raw.data;
-        const dst = out.data;
-        for (let i = 0; i < W * H; i++) {
-          const p = i * 4;
-          const gray = Math.round(0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]);
-          const [r, g, b] = applyThermalColormap(gray);
-          dst[p]     = r;
-          dst[p + 1] = g;
-          dst[p + 2] = b;
-          dst[p + 3] = 255;
-        }
-        thermalCtx.putImageData(out, 0, 0);
-      } else {
-        thermalCtx.drawImage(video, 0, 0, W, H);
-      }
-    };
+    if (!captureCtx || !bboxCtx) return;
 
     const drawDetections = (detections: Array<{ bbox: [number,number,number,number]; score: number; class: string }>) => {
       bboxCtx.clearRect(0, 0, W, H);
@@ -161,8 +96,11 @@ export default function Monitor() {
 
           addLog(`> LIFE DETECTED (${(conf * 100).toFixed(1)}%) at [${Math.floor(x)}, ${Math.floor(y)}]`);
 
-          setLat(prev => prev || (34.0522 + Math.random() * 0.001).toFixed(6));
-          setLng(prev => prev || (-118.2437 + Math.random() * 0.001).toFixed(6));
+          const fix = gpsRef.current;
+          if (fix.lat && fix.lng) {
+            setLat(prev => prev || fix.lat!);
+            setLng(prev => prev || fix.lng!);
+          }
         });
       } else {
         bboxCtx.fillStyle = 'rgba(255,255,255,0.4)';
@@ -172,21 +110,10 @@ export default function Monitor() {
     };
 
     const detectLoop = async () => {
-      if (video.readyState < 2) return;
+      if (!img.complete || img.naturalWidth === 0) return;
 
-      if (modelRef.current) {
-        try {
-          const predictions = await modelRef.current.detect(video);
-          drawDetections(predictions as Array<{ bbox: [number,number,number,number]; score: number; class: string }>);
-          return;
-        } catch {
-          // fall through to Flask
-        }
-      }
-
-      // Flask fallback
       try {
-        captureCtx.drawImage(video, 0, 0, W, H);
+        captureCtx.drawImage(img, 0, 0, W, H);
         const base64Jpeg = capture.toDataURL('image/jpeg', 0.8);
         const res = await fetch('/api/detect', {
           method: 'POST',
@@ -208,37 +135,52 @@ export default function Monitor() {
       }
     };
 
-    thermalFrame = setInterval(renderThermal, 67);
-    detectFrame  = setInterval(detectLoop, 500);
-
-    return () => {
-      clearInterval(thermalFrame);
-      clearInterval(detectFrame);
-      if (video.srcObject) {
-        (video.srcObject as MediaStream).getTracks().forEach(t => t.stop());
-      }
-    };
+    const detectFrame = setInterval(detectLoop, 500);
+    return () => clearInterval(detectFrame);
   }, []);
 
-  const acquireGps = () => {
-    if (!navigator.geolocation) { setGpsStatus("denied"); return; }
-    setGpsStatus("acquiring");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLat(pos.coords.latitude.toFixed(6));
-        setLng(pos.coords.longitude.toFixed(6));
+  const fetchGps = async (opts?: { force?: boolean }) => {
+    try {
+      const res = await fetch('/api/thermal/gps');
+      const data: PiGpsData = await res.json();
+      const locked = data.status === "Locked" && data.latitude !== null && data.longitude !== null;
+
+      if (locked) {
+        const latStr = String(data.latitude);
+        const lngStr = String(data.longitude);
+        gpsRef.current = { lat: latStr, lng: lngStr };
         setGpsStatus("locked");
-        addLog(`> GPS locked: [${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}]`);
-      },
-      () => {
-        setGpsStatus("denied");
-        addLog(`> GPS unavailable — enter coordinates manually.`);
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+        if (opts?.force) {
+          setLat(latStr);
+          setLng(lngStr);
+        } else {
+          setLat(prev => prev || latStr);
+          setLng(prev => prev || lngStr);
+        }
+        if (!wasLockedRef.current) {
+          addLog(`> GPS locked: [${latStr}, ${lngStr}]`);
+        }
+        wasLockedRef.current = true;
+      } else {
+        gpsRef.current = { lat: null, lng: null };
+        if (wasLockedRef.current) {
+          addLog(`> GPS fix lost — ${data.status}`);
+        }
+        wasLockedRef.current = false;
+        setGpsStatus(data.status.startsWith("Serial Error") || data.status === "Pi unreachable" ? "denied" : "acquiring");
+      }
+    } catch {
+      gpsRef.current = { lat: null, lng: null };
+      wasLockedRef.current = false;
+      setGpsStatus("denied");
+    }
   };
 
-  useEffect(() => { acquireGps(); }, []);
+  useEffect(() => {
+    fetchGps();
+    const gpsInterval = setInterval(fetchGps, 2000);
+    return () => clearInterval(gpsInterval);
+  }, []);
 
   const initiateFlag = (priority: 'red' | 'yellow') => {
     if (!lat || !lng) {
@@ -289,21 +231,6 @@ export default function Monitor() {
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Thermal Toggle */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setThermalOn(v => !v)}
-              className={`flex items-center gap-2 px-3 py-1.5 border text-[11px] font-bold tracking-widest uppercase font-mono transition-all ${
-                thermalOn
-                  ? 'bg-orange-500/10 border-orange-500/50 text-orange-400 shadow-[0_0_10px_rgba(255,140,0,0.2)]'
-                  : 'bg-muted/20 border-border text-muted-foreground'
-              }`}
-            >
-              <Thermometer className="w-3.5 h-3.5" />
-              Thermal View {thermalOn ? 'ON' : 'OFF'}
-            </button>
-          </div>
-
           <div className="flex items-center gap-2 bg-black/60 px-3 py-1.5 border border-primary/30 shadow-[0_0_10px_rgba(230,57,70,0.2)]">
             <div className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse-fast shadow-[0_0_8px_rgba(230,57,70,0.8)]" />
             <span className="text-[10px] md:text-xs uppercase font-bold tracking-widest text-primary">Live Link</span>
@@ -316,16 +243,18 @@ export default function Monitor() {
         <div className="flex-1 bg-black border border-border relative flex flex-col shadow-2xl">
           <div className="relative flex-1 w-full h-full overflow-hidden min-h-[300px] lg:min-h-0">
 
-            {/* Hidden video source & hidden capture canvas */}
-            <video ref={videoRef} className="hidden" autoPlay muted playsInline />
+            {/* Hidden capture canvas (frame grab for the Flask detection fallback) */}
             <canvas ref={captureRef} width={W} height={H} className="hidden" />
 
-            {/* Layer 1: Thermal display canvas */}
-            <canvas
-              ref={thermalRef}
+            {/* Layer 1: live AMG8833 thermal feed from the Raspberry Pi */}
+            <img
+              ref={thermalImgRef}
+              src="/api/thermal/stream"
+              alt="Live AMG8833 thermal feed"
               width={W}
               height={H}
               className="absolute inset-0 w-full h-full object-cover"
+              onError={() => addLog('> Thermal feed unreachable — check Pi connection.')}
             />
 
             {/* Layer 2: Bounding box overlay (transparent) */}
@@ -348,13 +277,6 @@ export default function Monitor() {
               <div className="absolute bottom-4 right-4 w-8 h-8 border-b-2 border-r-2 border-primary/50" />
             </div>
 
-            {/* Thermal mode label */}
-            {thermalOn && (
-              <div className="absolute top-4 left-1/2 -translate-x-1/2 font-mono text-[10px] text-orange-300/70 bg-black/50 px-2 py-1 border border-orange-500/20 backdrop-blur-sm whitespace-nowrap">
-                Simulated thermal view — MacBook camera + colormap filter
-              </div>
-            )}
-
             <div className="absolute bottom-4 left-4 font-mono text-xs text-white/50 bg-black/50 px-2 py-1 border border-white/10 backdrop-blur-sm">
               REC // {new Date().toISOString()}
             </div>
@@ -373,7 +295,10 @@ export default function Monitor() {
                   <span className={`w-1.5 h-1.5 rounded-full inline-block ${gpsStatus === "locked" ? "bg-success animate-pulse" : gpsStatus === "acquiring" ? "bg-warning animate-pulse" : "bg-muted-foreground"}`} />
                   {gpsStatus === "locked" ? "GPS Locked" : gpsStatus === "acquiring" ? "Acquiring..." : "GPS Denied"}
                 </span>
-                <button onClick={acquireGps} className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors border border-border/50 hover:border-border px-2 py-0.5 rounded-none">
+                <button
+                  onClick={() => { setLat(""); setLng(""); fetchGps({ force: true }); }}
+                  className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors border border-border/50 hover:border-border px-2 py-0.5 rounded-none"
+                >
                   Re-acquire
                 </button>
               </div>
