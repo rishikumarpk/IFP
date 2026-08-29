@@ -5,6 +5,7 @@ import coordinatesRouter from "./coordinates";
 import streamsRouter from "./streams";
 import dashboardRouter from "./dashboard";
 import detectRouter from "./detect";
+import thermalRouter from "./thermal";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use(coordinatesRouter);
 router.use(streamsRouter);
 router.use(dashboardRouter);
 router.use(detectRouter);
+router.use(thermalRouter);
 
 export default router;
