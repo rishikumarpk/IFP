@@ -13,8 +13,9 @@ import { Label } from "@/components/ui/label";
 import { ArrowLeft, Video, Target, Crosshair, AlertCircle, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { processAndRenderThermal } from "@/lib/thermalDetector";
 
-// Matches the frame size produced by pi-service/stream_amg8833.py
+// Display resolution the 8x8 thermal matrix is upscaled to
 const W = 640;
 const H = 640;
 
@@ -32,9 +33,7 @@ export default function Monitor() {
   const { data: streams } = useListStreams({ query: { queryKey: getListStreamsQueryKey() } });
   const stream = streams?.find(s => s.id === Number(streamId));
 
-  const thermalImgRef = useRef<HTMLImageElement>(null);
-  const captureRef    = useRef<HTMLCanvasElement>(null);
-  const bboxRef       = useRef<HTMLCanvasElement>(null);
+  const thermalCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const queryClient = useQueryClient();
   const createCoordinate = useCreateCoordinate();
@@ -62,79 +61,47 @@ export default function Monitor() {
   };
 
   useEffect(() => {
-    const img      = thermalImgRef.current;
-    const capture  = captureRef.current;
-    const bbox     = bboxRef.current;
-    if (!img || !capture || !bbox) return;
+    const canvas = thermalCanvasRef.current;
+    if (!canvas) return;
 
-    const captureCtx = capture.getContext('2d', { willReadFrequently: true });
-    const bboxCtx    = bbox.getContext('2d');
-    if (!captureCtx || !bboxCtx) return;
+    const showMessage = (text: string, color: string) => {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = color;
+      ctx.font = '12px monospace';
+      ctx.fillText(text, 12, 24);
+    };
 
-    const drawDetections = (detections: Array<{ bbox: [number,number,number,number]; score: number; class: string }>) => {
-      bboxCtx.clearRect(0, 0, W, H);
+    const detectLoop = async () => {
+      try {
+        const res = await fetch('/api/thermal/data');
+        const data: { pixels: number[][] | null } = await res.json();
+        if (!data.pixels) throw new Error('no pixel data from Pi');
 
-      const persons = detections.filter(d => d.class === 'person');
-      if (persons.length > 0) {
-        persons.forEach(det => {
-          const [x, y, w, h] = det.bbox;
-          const conf = det.score;
+        // Renders the heatmap + draws boxes around connected clusters of
+        // human-temperature pixels (8-connected flood-fill, not a trained model).
+        const clusters = processAndRenderThermal(data.pixels, canvas);
 
-          bboxCtx.strokeStyle = '#00ff88';
-          bboxCtx.lineWidth = 3;
-          bboxCtx.strokeRect(x, y, w, h);
-
-          const label = `LIFE DETECTED — ${(conf * 100).toFixed(1)}%`;
-          bboxCtx.font = 'bold 13px monospace';
-          const labelW = bboxCtx.measureText(label).width + 14;
-
-          bboxCtx.fillStyle = '#00ff88';
-          bboxCtx.fillRect(x, y - 26, labelW, 26);
-
-          bboxCtx.fillStyle = '#0a0f1e';
-          bboxCtx.fillText(label, x + 7, y - 8);
-
-          addLog(`> LIFE DETECTED (${(conf * 100).toFixed(1)}%) at [${Math.floor(x)}, ${Math.floor(y)}]`);
-
+        if (clusters.length > 0) {
+          clusters.forEach(cl => {
+            addLog(`> LIFE DETECTED (${cl.maxTemp.toFixed(1)}°C) at grid [${cl.minX},${cl.minY}]`);
+          });
           const fix = gpsRef.current;
           if (fix.lat && fix.lng) {
             setLat(prev => prev || fix.lat!);
             setLng(prev => prev || fix.lng!);
           }
-        });
-      } else {
-        bboxCtx.fillStyle = 'rgba(255,255,255,0.4)';
-        bboxCtx.font = '12px monospace';
-        bboxCtx.fillText('Scanning… no persons detected', 12, 24);
-      }
-    };
-
-    const detectLoop = async () => {
-      if (!img.complete || img.naturalWidth === 0) return;
-
-      try {
-        captureCtx.drawImage(img, 0, 0, W, H);
-        const base64Jpeg = capture.toDataURL('image/jpeg', 0.8);
-        const res = await fetch('/api/detect', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ image: base64Jpeg }),
-        });
-        const data = await res.json();
-        const converted = (data?.detections ?? []).map((d: { bbox: number[]; confidence: number; label: string }) => ({
-          bbox: d.bbox as [number,number,number,number],
-          score: d.confidence,
-          class: d.label,
-        }));
-        drawDetections(converted);
+        } else {
+          showMessage('Scanning… no heat signatures detected', 'rgba(255,255,255,0.4)');
+        }
       } catch {
-        bboxCtx.clearRect(0, 0, W, H);
-        bboxCtx.fillStyle = 'rgba(230,57,70,0.8)';
-        bboxCtx.font = '13px monospace';
-        bboxCtx.fillText('ML unavailable — passive mode', 12, 24);
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, W, H);
+        showMessage('Thermal feed unavailable — check Pi connection.', 'rgba(230,57,70,0.8)');
       }
     };
 
+    detectLoop();
     const detectFrame = setInterval(detectLoop, 500);
     return () => clearInterval(detectFrame);
   }, []);
@@ -243,26 +210,12 @@ export default function Monitor() {
         <div className="flex-1 bg-black border border-border relative flex flex-col shadow-2xl">
           <div className="relative flex-1 w-full h-full overflow-hidden min-h-[300px] lg:min-h-0">
 
-            {/* Hidden capture canvas (frame grab for the Flask detection fallback) */}
-            <canvas ref={captureRef} width={W} height={H} className="hidden" />
-
-            {/* Layer 1: live AMG8833 thermal feed from the Raspberry Pi */}
-            <img
-              ref={thermalImgRef}
-              src="/api/thermal/stream"
-              alt="Live AMG8833 thermal feed"
+            {/* AMG8833 heatmap (rendered from the raw 8x8 matrix) + detected-cluster boxes */}
+            <canvas
+              ref={thermalCanvasRef}
               width={W}
               height={H}
               className="absolute inset-0 w-full h-full object-cover"
-              onError={() => addLog('> Thermal feed unreachable — check Pi connection.')}
-            />
-
-            {/* Layer 2: Bounding box overlay (transparent) */}
-            <canvas
-              ref={bboxRef}
-              width={W}
-              height={H}
-              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
             />
 
             {/* Grain overlay */}
